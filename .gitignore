@@ -38,3 +38,7 @@ Thumbs.db
 
 # dbt seeds are small reference data and must be versioned
 !dbt/seeds/*.csv
+
+# Planning notes (kept locally, not published)
+docs/
+ARCHITECTURE_AND_PHASES.md
