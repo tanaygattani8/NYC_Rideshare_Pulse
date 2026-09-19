@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: dim_zone
+    description: TLC taxi zones. Conformed dimension joined to trips on pickup and dropoff zone.
+    columns:
+      - name: zone_id
+        description: TLC LocationID. 1-263 are real zones; 264 = Unknown, 265 = Outside of NYC.
+        data_tests:
+          - unique
+          - not_null
+      - name: borough
+        data_tests:
+          - not_null
+      - name: is_known_zone
+        description: False for the two catch-all IDs (264, 265).

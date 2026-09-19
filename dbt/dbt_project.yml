@@ -1,0 +1,22 @@
+name: nyc_rideshare_pulse
+version: "1.0.0"
+profile: nyc_rideshare_pulse   # matches the entry in ~/.dbt/profiles.yml
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+# Each folder lands in its own BigQuery dataset (see macros/generate_schema_name.sql).
+models:
+  nyc_rideshare_pulse:
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+
+seeds:
+  nyc_rideshare_pulse:
+    +schema: bronze   # static reference data is raw input, so it lives with the raw layer

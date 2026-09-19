@@ -35,3 +35,6 @@ Thumbs.db
 .vscode/
 .idea/
 
+
+# dbt seeds are small reference data and must be versioned
+!dbt/seeds/*.csv
