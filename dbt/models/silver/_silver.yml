@@ -15,6 +15,21 @@ models:
       - name: is_known_zone
         description: False for the two catch-all IDs (264, 265).
 
+  - name: dim_date
+    description: Calendar dimension, one row per day 2022-01-01 to 2030-12-31, with ISO weekday and US federal holidays (actual date, not observed).
+    columns:
+      - name: date_day
+        data_tests:
+          - unique
+          - not_null
+      - name: day_of_week
+        description: ISO weekday, Monday = 1 ... Sunday = 7.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+
   - name: fct_trips
     description: One row per HVFHV trip, cleaned and typed. Partitioned by pickup_date, clustered by zone + provider.
     columns:
@@ -32,6 +47,10 @@ models:
       - name: pickup_date
         data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
       - name: pickup_zone_id
         data_tests:
           - relationships:
