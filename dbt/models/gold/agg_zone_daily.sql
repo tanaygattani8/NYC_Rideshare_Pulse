@@ -11,7 +11,7 @@
 ) }}
 
 with trips as (
-    select * from {{ ref('fct_trips') }}
+    select * from {{ ref('stg_trips') }}
     {{ month_filter('pickup_date') }}
 ),
 

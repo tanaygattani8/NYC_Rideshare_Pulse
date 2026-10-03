@@ -45,8 +45,14 @@ models:
         data_tests:
           - not_null
 
+  - name: stg_trips
+    description: >
+      View over bronze with all trip-level cleaning. Gold builds every month from it;
+      fct_trips materializes the newest 6 months. No tests here: they run on fct_trips and
+      on gold's reconciliation, where the data actually lands.
+
   - name: fct_trips
-    description: One row per HVFHV trip, cleaned and typed. Partitioned by pickup_date, clustered by zone + provider.
+    description: Newest 6 months of stg_trips, one row per trip. Partitioned by pickup_date, clustered by zone + provider.
     columns:
       - name: trip_id
         description: FARM_FINGERPRINT of 9 identifying columns (TLC provides no trip ID).
