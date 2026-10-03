@@ -1,0 +1,13 @@
+-- Each gold table must have exactly one row per grain. A duplicate would double-count
+-- trips in every chart built on it. Returns the duplicated keys (fails) if any.
+select 'agg_hourly_demand' as model, to_json_string(struct(pickup_hour, provider)) as grain_key, count(*) as n
+from {{ ref('agg_hourly_demand') }}
+group by 1, 2
+having count(*) > 1
+
+union all
+
+select 'agg_zone_daily', to_json_string(struct(pickup_date, pickup_zone_id, provider)), count(*)
+from {{ ref('agg_zone_daily') }}
+group by 1, 2
+having count(*) > 1

@@ -1,0 +1,33 @@
+version: 2
+
+models:
+  - name: agg_hourly_demand
+    description: Hour x provider, full history, weather denormalized. Base of the daily, take-rate and profile views.
+    columns:
+      - name: pickup_hour
+        data_tests:
+          - not_null
+      - name: provider
+        data_tests:
+          - not_null
+      - name: day_of_week
+        description: Null would mean a trip date outside dim_date.
+        data_tests:
+          - not_null
+
+  - name: agg_zone_daily
+    description: Day x pickup zone x provider, full history, zone attributes denormalized.
+    columns:
+      - name: borough
+        description: Null would mean a pickup zone missing from dim_zone.
+        data_tests:
+          - not_null
+
+  - name: agg_daily_metrics
+    description: View. Day x provider rollup of agg_hourly_demand plus daily weather and derived ratios.
+
+  - name: agg_take_rate_monthly
+    description: View. Month x provider take rate, computed as a ratio of sums.
+
+  - name: agg_demand_profile
+    description: View. Average trips per hour slot by month, weekday and hour.
