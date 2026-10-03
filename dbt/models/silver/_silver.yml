@@ -30,6 +30,21 @@ models:
                 values: [1, 2, 3, 4, 5, 6, 7]
                 quote: false
 
+  - name: dim_weather
+    description: Hourly NYC weather (Central Park, Open-Meteo), keyed on NYC wall-clock hour.
+    columns:
+      - name: weather_hour
+        data_tests:
+          - unique
+          - not_null
+      - name: temperature_c
+        data_tests:
+          - not_null
+      - name: weather_condition
+        description: Grouped WMO code. not_null catches any code the CASE doesn't map.
+        data_tests:
+          - not_null
+
   - name: fct_trips
     description: One row per HVFHV trip, cleaned and typed. Partitioned by pickup_date, clustered by zone + provider.
     columns:

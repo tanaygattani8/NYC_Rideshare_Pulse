@@ -8,3 +8,7 @@ sources:
     tables:
       - name: fhvhv_raw
         description: NYC TLC High-Volume FHV trip records (Uber/Lyft), one row per trip, landed as-is.
+      - name: weather_hourly
+        description: >
+          Hourly weather at Central Park from the Open-Meteo archive (CC BY 4.0), loaded by
+          pipeline/load_weather.py. Times are UTC; dim_weather converts them to NYC wall-clock.
