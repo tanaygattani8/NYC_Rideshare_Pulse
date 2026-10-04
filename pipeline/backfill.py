@@ -28,13 +28,14 @@ from pathlib import Path
 import duckdb
 from google.cloud import bigquery
 
-PROJECT = "nyc-rideshare-pulse"
+PROJECT = os.environ.get("GCP_PROJECT", "nyc-rideshare-pulse")
 BRONZE = f"{PROJECT}.bronze.fhvhv_raw"
 START = date(2022, 1, 1)
 SILVER_MONTHS = 6  # fct_trips keeps the newest 6 months (~4.4 GB physical)
 URL = "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_{:%Y-%m}.parquet"
 ROOT = Path(__file__).resolve().parent.parent
-DBT = ROOT / ".venv" / "Scripts" / "dbt.exe"
+# dbt is installed next to the Python running this script (venv Scripts/ on Windows, bin/ on Linux).
+DBT = Path(sys.executable).with_name("dbt.exe" if os.name == "nt" else "dbt")
 GIB = 2**30
 # Columns some months lack (cbd_congestion_fee starts 2025-01). Added as NULL after loading;
 # stg_trips turns that NULL into 0 because the fee did not exist yet.
@@ -74,6 +75,7 @@ def done_months(client) -> set[date]:
 def load_bronze(client, month: date) -> int:
     path = ROOT / "data" / "raw" / f"fhvhv_{month:%Y-%m}.parquet"
     if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)  # data/ is gitignored, so absent on a fresh clone
         part = path.with_suffix(".part")  # a crash mid-download never leaves a "complete" file
         urllib.request.urlretrieve(URL.format(month), part)
         part.rename(path)

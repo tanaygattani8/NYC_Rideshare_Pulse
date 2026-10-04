@@ -2,7 +2,6 @@ version: 2
 
 sources:
   - name: bronze
-    database: nyc-rideshare-pulse
     schema: bronze
     description: Raw TLC data loaded by `bq load`, outside dbt. dbt reads it but never creates it.
     tables:

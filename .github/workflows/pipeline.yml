@@ -1,0 +1,50 @@
+# Runs pipeline/backfill.py: loads any TLC months missing from gold, newest first, and stops
+# before the daily BigQuery budget. With nothing to do it exits in seconds.
+name: pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Extra arguments for backfill.py, e.g. --max-months 1 or --month 2022-01"
+        required: false
+        default: ""
+  # Switched on once the dashboard has settled gold's shape. From then on this also performs
+  # the historical backfill, one budget's worth per day, then picks up each new TLC month.
+  # schedule:
+  #   - cron: "0 9 * * *"   # 09:00 UTC, just after BigQuery's daily quota resets at midnight Pacific
+
+concurrency:
+  group: bigquery          # never two runs at once: both would load into the same bronze table
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PYTHONUNBUFFERED: "1"  # print progress live instead of when the job ends
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/744387459773/locations/global/workloadIdentityPools/github/providers/github
+          service_account: pipeline-runner@nyc-rideshare-pulse.iam.gserviceaccount.com
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # The input goes through an environment variable, never straight into the script,
+      # so text typed into the form can't be executed as shell code.
+      - name: Process months
+        env:
+          ARGS: ${{ inputs.args }}
+        run: python pipeline/backfill.py $ARGS

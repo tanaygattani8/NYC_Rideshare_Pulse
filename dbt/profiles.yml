@@ -1,0 +1,21 @@
+# dbt connection settings. Safe to commit: there are no secrets here. `oauth` uses whatever
+# Google credential is active: your `gcloud auth application-default login` locally, or
+# workload identity inside GitHub Actions. To run this project in your own GCP project,
+# set the GCP_PROJECT environment variable.
+nyc_rideshare_pulse:
+  target: prod
+  outputs:
+    prod: &prod
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'nyc-rideshare-pulse') }}"
+      dataset: silver            # fallback only; each folder sets its own dataset
+      location: US
+      threads: 4
+      priority: interactive
+      job_execution_timeout_seconds: 300
+      job_retries: 1
+      maximum_bytes_billed: 5000000000   # per query; one month of fct_trips scans ~3.6 GB
+    ci:
+      <<: *prod                  # same settings, but generate_schema_name writes to ci_* datasets
+      maximum_bytes_billed: 1000000000

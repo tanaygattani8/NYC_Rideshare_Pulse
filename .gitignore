@@ -5,10 +5,13 @@ gcp-*.json
 .env
 .env.*
 profiles.yml
+# ...except dbt/profiles.yml: oauth only, no secrets, safe to commit
+!dbt/profiles.yml
 
 # dbt
 target/
 dbt_packages/
+.user.yml
 logs/
 
 # Python

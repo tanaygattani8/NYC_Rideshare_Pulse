@@ -8,13 +8,15 @@ Usage (from repo root):  .venv/Scripts/python.exe pipeline/load_weather.py
 Data: Open-Meteo.com, CC BY 4.0. Free for non-commercial use, no API key.
 """
 import json
+import os
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 from google.cloud import bigquery  # installed with dbt-bigquery; auth = gcloud ADC
 
-TABLE = "nyc-rideshare-pulse.bronze.weather_hourly"
+PROJECT = os.environ.get("GCP_PROJECT", "nyc-rideshare-pulse")
+TABLE = f"{PROJECT}.bronze.weather_hourly"
 START = "2022-01-01"  # backfill start; matches dim_date
 LAT, LON = 40.7829, -73.9654  # Central Park, NYC's reference weather station
 VARS = ["temperature_2m", "precipitation", "rain", "snowfall", "wind_speed_10m", "weather_code"]
@@ -41,7 +43,7 @@ def fetch(start: str, end: str) -> list[dict]:
 
 
 def load(rows: list[dict]) -> int:
-    client = bigquery.Client(project="nyc-rideshare-pulse")
+    client = bigquery.Client(project=PROJECT)
     schema = [bigquery.SchemaField("hour_utc", "TIMESTAMP", mode="REQUIRED")] + [
         bigquery.SchemaField(v, "INT64" if v == "weather_code" else "FLOAT64") for v in VARS
     ]
