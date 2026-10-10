@@ -1,5 +1,6 @@
 # Runs pipeline/backfill.py: loads any TLC months missing from gold, newest first, and stops
-# before the daily BigQuery budget. With nothing to do it exits in seconds.
+# before the daily BigQuery budget. With nothing to do it exits in seconds. Then rebuilds the
+# Quarto dashboard from gold.
 name: pipeline
 
 on:
@@ -48,3 +49,18 @@ jobs:
         env:
           ARGS: ${{ inputs.args }}
         run: python pipeline/backfill.py $ARGS
+
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.10.19   # same as local, so a page that renders here renders there
+
+      # Rebuild the dashboard from gold. Until the repo is public (GitHub Pages needs that),
+      # the site is attached to the run as a downloadable zip instead of being deployed.
+      - name: Render dashboard
+        run: quarto render dashboard
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dashboard-site
+          path: dashboard/_site
+          retention-days: 7

@@ -10,7 +10,7 @@ A free, open-source, portfolio-grade analytics-engineering project that takes **
 
 1. A cloud-hosted analytics warehouse with a proper layered data model (medallion architecture).
 2. A machine learning model (fare prediction) built on top of that model.
-3. A **live, code-based web dashboard** (Evidence.dev on GitHub Pages), multi-page and consistently themed, that rebuilds itself every month.
+3. A **live, code-based web dashboard** (Quarto on GitHub Pages), multi-page and consistently themed, that rebuilds itself every month.
 4. An **automated monthly pipeline** (GitHub Actions) that ingests each newly published month, rebuilds the warehouse, and redeploys the dashboard — hands-off, indefinitely, at $0.
 
 The goal is to demonstrate real analytics-engineering skill (warehouse modeling, transformation logic, automation/CI, ML integration, BI design) on *real, openly-licensed data* — not to produce another generic "Uber Power BI dashboard," of which there are many nearly identical examples already public on GitHub.
@@ -35,9 +35,9 @@ The goal is to demonstrate real analytics-engineering skill (warehouse modeling,
 | Data enrichment | Open-Meteo (free historical weather API) joined into silver by hour; **official TLC taxi-zone shapefile** for real geography | Weather effects on demand/fares are real because they join onto real timestamps and real places |
 | Automation | **GitHub Actions** — CI on every PR (`dbt build` + tests) and a **monthly cron** (fetch new month → load → build → test → redeploy dashboard) | Free on public repos. Moves ingestion from a promise into a demonstrated, running pipeline. This is the project's headline differentiator |
 | ML | Fare prediction regression on dynamically-priced HVFHV fares. Temporal split, leakage-audited. Model ladder: linear floor → XGBoost → **Google TabFM** zero-shot comparison | A real modeling problem (not relearning a taxi meter). Explainable baseline stays the anchor; TabFM shows awareness of a new technique without replacing it |
-| BI / visualization | **Evidence.dev** (BI-as-code) static site deployed free to **GitHub Pages** | Live public URL, open source, in-repo, fully CSS-themeable to a chosen visual identity, and rebuilt automatically by the monthly cron |
+| BI / visualization | **Quarto** static site (Python + Plotly) deployed free to **GitHub Pages**; a **Power BI** report (PBIP, text-based) on the same gold tables as a showcase | Live public URL, open source, in-repo, fully CSS-themeable, rebuilt automatically by the pipeline; data fetched with the same per-query cost cap as everything else |
 | Data observability | Elementary OSS (optional, Phase 7) — dbt-native, static HTML quality report | Free, sits on existing dbt tests, produces a shareable artifact |
-| Cost guardrails | `maximum_bytes_billed` in the dbt profile; date partitioning + zone clustering; **tiered retention** (raw rows on a ~12-month rolling window, gold aggregates keep full history back to Jan 2022) | Makes "this can never cost money" a provable, documented property. Raw HVFHV is ~18–20M rows/month — full history would be 100–180 GB (over the 10 GB free tier); history is kept as small gold aggregates instead |
+| Cost guardrails | `maximum_bytes_billed` in the dbt profile; date partitioning + zone clustering; **tiered retention** (trip-level rows for the newest 6 months only, gold aggregates keep full history back to Jan 2022) | Makes "this can never cost money" a provable, documented property. Raw HVFHV is ~18–20M rows/month — full history would be 100–180 GB (over the 10 GB free tier); history is kept as small gold aggregates instead |
 
 ## Visual identity
 Styled after the *gist* of a clean enterprise BI look (reference: `parlhad/Uber_Power-BI_Project` — cover page, KPI-card strip, white rounded cards on grey, monochrome charts, time-slot heatmap), adapted to a black/white/grey palette with **taxi-yellow as the single accent**. Recognizably NYC, impersonating no company. The reference itself is a polished skin on synthetic data with no live link — this project matches its polish and beats it underneath with real data, a real warehouse, a running pipeline, and a clickable URL.
@@ -47,7 +47,8 @@ Styled after the *gist* of a clean enterprise BI look (reference: `parlhad/Uber_
 - **Snowflake** — rejected as the foundation. No standing free tier (30-day / $400 trial, then the account is suspended; re-verified July 2026). Incompatible with a *living* pipeline and with free stranger-reproducibility. Retained only as an optional Phase 7 side quest (deploy the same dbt project to a trial, publish a "same models, two warehouses" comparison, let the trial expire).
 - **Looker (Google Cloud / LookML)** — rejected outright. No free tier at all; can't even be meaningfully practiced without a licensed instance.
 - **Looker Studio as the primary BI layer** — rejected as primary. It gives a free live link, but it isn't in-repo, isn't open source, and can't match custom theming. Kept as an optional Phase 7 *bonus* report (second live link + resume keyword).
-- **Power BI as the v1 deliverable** — replaced. Free tier can't share a live interactive report, and `.pbix` is a closed binary at odds with open source. May return later as an optional showcase, not the core.
+- **Power BI as the live dashboard** — not possible for free: the Power BI service rejects personal (Gmail) accounts, so there is no Publish to web, and it can't be refreshed from GitHub Actions. Kept as a **showcase** instead, saved in the text-based PBIP format so it lives in git.
+- **Evidence.dev** — the original dashboard choice, dropped in October 2026 when Evidence moved to a paid hosted product (no free tier). Replaced by Quarto: actively maintained, Python like the rest of the project, still a static site on GitHub Pages.
 - **Google Cloud Storage as a required stage** — dropped. Unnecessary for this load path and adds an earlier billing-account dependency. Kept only as a conditional fallback if file sizes demand it.
 - **Real-time / streaming ingestion** — deferred. The source publishes monthly; the monthly cron matches its real cadence and makes the batch story *demonstrated* rather than promised. Streaming would solve a problem the data doesn't pose.
 - **Cloud Composer (managed Airflow)** — rejected. Fixed idle-time environment fee, incompatible with zero budget. GitHub Actions covers scheduling for free.
@@ -57,14 +58,14 @@ Styled after the *gist* of a clean enterprise BI look (reference: `parlhad/Uber_
 ## What "done" looks like for v1
 - Real monthly TLC data loading into BigQuery, modeled bronze → silver → gold with dbt (tests + docs), enriched with real weather and zones.
 - One clearly scoped ML use case (fare prediction) — temporal split, leakage-audited, baseline vs. TabFM — scored into the gold layer with an honest metrics table.
-- A **live** multi-page Evidence.dev dashboard on GitHub Pages, consistently themed, each page answering one stated analytical question, headlined by a real **platform take-rate** insight (rider fare vs. driver pay over time).
+- A **live** multi-page Quarto dashboard on GitHub Pages, consistently themed, each page answering one stated analytical question, headlined by a real **platform take-rate** insight (rider fare vs. driver pay over time).
 - A **monthly GitHub Actions pipeline** that has visibly run unattended, with a status badge.
 - A README that reads like a real project write-up: architecture, true insights with numbers, model results, tool rationale, a "how this stays at $0" section, and a "run this yourself" guide.
 
 ## Known risks / where this could go wrong
 - **TLC schema drift across months** — load-time schema checks + dbt tests gate the cron so a bad month fails loudly, not silently.
-- **Free-tier storage ceiling** — a rolling window (bronze/silver) with partition expiration; gold aggregates keep full history and stay small. Window length is measured in Phase 1, not guessed.
+- **Free-tier storage ceiling** — bronze is emptied after each month and silver keeps a 6-month window, both by explicit deletes (not partition expiration, which measures age from the trip date and would delete historical months on arrival); gold aggregates keep full history and stay small.
 - **TLC publishing lag/gaps** — cron is a no-op until a new month appears; the badge stays green.
 - **TabFM immaturity/licensing** — the comparison is additive; if blocked, ship the explainable baseline ladder alone and say so.
-- **Publishing** — solved: Evidence.dev gives a genuinely free, open, live URL. No screenshots-only fallback needed.
+- **Publishing** — solved: a Quarto static site on GitHub Pages is a genuinely free, open, live URL. (Evidence.dev, the first choice, went paid mid-project, which is why the dashboard is plain static files with no vendor in the loop.)
 - **Scope creep** — this is effectively six sub-projects; the phased plan and the capped page list exist specifically to prevent stalling.

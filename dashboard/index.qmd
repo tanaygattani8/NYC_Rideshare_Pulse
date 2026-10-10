@@ -1,0 +1,39 @@
+---
+title: "Spike: platform take rate"
+format: dashboard
+---
+
+```{python}
+import plotly.express as px
+from _data import query
+
+df = query("""
+    select month_start, provider, gross_fare, driver_pay, take_rate
+    from agg_take_rate_monthly
+    where provider in ('Uber', 'Lyft')
+    order by month_start
+""")
+latest = df[df.month_start == df.month_start.max()]
+latest_rate = 1 - latest.driver_pay.sum() / latest.gross_fare.sum()  # ratio of sums
+```
+
+## Row {height=25%}
+
+```{python}
+#| content: valuebox
+#| title: "Take rate, latest month (Uber + Lyft)"
+dict(icon="percent", color="warning", value=f"{latest_rate:.2%}")
+```
+
+## Row
+
+```{python}
+#| title: "Share of the rider's fare the platform keeps"
+# One expression on purpose: dashboards display every value a cell line returns, and
+# update_*() returns the figure, so separate lines would draw the chart three times.
+(
+    px.line(df, x="month_start", y="take_rate", color="provider", markers=True)
+    .update_yaxes(tickformat=".0%", title=None)
+    .update_xaxes(title=None)
+)
+```

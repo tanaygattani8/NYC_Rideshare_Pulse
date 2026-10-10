@@ -1,0 +1,9 @@
+project:
+  type: website
+  output-dir: _site
+
+website:
+  title: "NYC Rideshare Pulse"
+
+execute:
+  echo: false   # show charts, not the Python that made them
