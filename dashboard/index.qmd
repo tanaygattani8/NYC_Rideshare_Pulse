@@ -1,40 +1,56 @@
 ---
-title: "Spike: platform take rate"
+title: "NYC Rideshare Pulse"
 format: dashboard
 ---
 
 ```{python}
-import plotly.express as px
-from _data import query
+#| include: false
+from _data import query, latest_month
+from _calc import compact
+from _style import kpi_strip
 
-df = query("""
-    select month_start, provider, gross_fare, driver_pay, take_rate
+latest = latest_month()
+t = query(f"""
+    select count(distinct month_start) as months, sum(trips) as trips,
+           1 - sum(if(month_start = date '{latest:%Y-%m-%d}', driver_pay, 0))
+             / sum(if(month_start = date '{latest:%Y-%m-%d}', gross_fare, 0)) as take_rate
     from agg_take_rate_monthly
-    where provider in ('Uber', 'Lyft')
-    order by month_start, provider  -- provider too: ties come back in any order, and plotly
-                                    -- colors series by first appearance, so colors would swap
-""")
-latest = df[df.month_start == df.month_start.max()]
-latest_rate = 1 - latest.driver_pay.sum() / latest.gross_fare.sum()  # ratio of sums
+""").iloc[0]
 ```
 
-## Row {height=25%}
+## Row {height=22%}
+
+::: {.card}
+### Real Uber and Lyft trips in New York City, rebuilt every month
+
+Every High-Volume For-Hire trip that NYC's Taxi & Limousine Commission publishes, loaded into a free BigQuery warehouse, modeled with dbt, and charted here. Nothing is sampled or synthetic.
+:::
+
+## Row {height=18%}
 
 ```{python}
-#| content: valuebox
-#| title: "Take rate, latest month (Uber + Lyft)"
-dict(icon="percent", color="warning", value=f"{latest_rate:.2%}")
+kpi_strip([
+    ("Trips since Jan 2022", compact(t.trips), "Uber, Lyft and the rest"),
+    ("Months of history", f"{t.months:.0f}", "one more each month"),
+    ("Take rate", f"{t.take_rate:.1%}", f"{latest:%b %Y}, all rides"),
+    ("Data through", f"{latest:%b %Y}", "TLC publishes ~2 months behind"),
+])
 ```
 
 ## Row
 
-```{python}
-#| title: "Share of the rider's fare the platform keeps"
-# One expression on purpose: dashboards display every value a cell line returns, and
-# update_*() returns the figure, so separate lines would draw the chart three times.
-(
-    px.line(df, x="month_start", y="take_rate", color="provider", markers=True)
-    .update_yaxes(tickformat=".0%", title=None)
-    .update_xaxes(title=None)
-)
-```
+::: {.card title="Explore"}
+| Page | The question it answers |
+|---|---|
+| [Overview](overview.qmd) | How big is NYC ride-hailing, and where is it heading? |
+| [Demand](demand.qmd) | When does New York ride, and does weather change it? |
+| [Geography](geography.qmd) | Where do trips start and end, and how do the airports connect? |
+| [Money](money.qmd) | Who gets the rider's dollar? |
+| [Operations](operations.qmd) | How long do riders wait, and what did congestion pricing change? |
+:::
+
+::: {.card title="How it's built"}
+NYC TLC monthly files → **BigQuery** (bronze → silver star schema → gold marts) → **dbt** tests → **Quarto** static site → **GitHub Pages**, refreshed by **GitHub Actions**. Runs on free tiers: $0.
+
+[Source code on GitHub](https://github.com/tanaygattani8/NYC_Rideshare_Pulse)
+:::
