@@ -12,6 +12,14 @@ models:
       - name: borough
         data_tests:
           - not_null
+      - name: area
+        description: Airports are their own area; every other zone is its borough. Gold groups flows by this.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Bronx', 'Brooklyn', 'Manhattan', 'Queens', 'Staten Island',
+                         'Newark Airport', 'JFK Airport', 'LaGuardia Airport', 'Unknown', 'Outside NYC']
       - name: is_known_zone
         description: False for the two catch-all IDs (264, 265).
 
