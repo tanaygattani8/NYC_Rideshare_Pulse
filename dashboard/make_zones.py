@@ -17,9 +17,17 @@ from google.cloud import bigquery
 client = bigquery.Client(project="nyc-rideshare-pulse")
 rows = client.query(
     """
-    select cast(zone_id as int64) as zone_id, st_asgeojson(st_simplify(st_union_agg(zone_geom), 20)) as geometry
-    from `bigquery-public-data.new_york_taxi_trips.taxi_zone_geom`
-    group by 1
+    with merged as (
+        select cast(zone_id as int64) as zone_id, st_simplify(st_union_agg(zone_geom), 20) as geom
+        from `bigquery-public-data.new_york_taxi_trips.taxi_zone_geom`
+        group by 1
+    )
+    -- Simplifying collapses thin slivers into lines/points, giving GeometryCollections a
+    -- choropleth can't draw. Keep only the 2-D (area) parts.
+    select zone_id,
+           st_asgeojson(st_union(array(select part from unnest(st_dump(geom)) as part
+                                       where st_dimension(part) = 2))) as geometry
+    from merged
     order by 1
     """,
     job_config=bigquery.QueryJobConfig(maximum_bytes_billed=1_000_000_000),
@@ -30,6 +38,8 @@ features = [{"type": "Feature", "properties": {"zone_id": r.zone_id}, "geometry"
 MAP_ALIASES = {57: 56, 104: 103, 105: 103}  # zone without its own shape -> zone whose outline holds it
 ids = [f["properties"]["zone_id"] for f in features]
 assert ids == [i for i in range(1, 264) if i not in MAP_ALIASES], "zone ids changed: re-check MAP_ALIASES"
+kinds = {f["geometry"]["type"] for f in features}
+assert kinds <= {"Polygon", "MultiPolygon"}, f"undrawable geometry types: {kinds}"
 out = Path(__file__).with_name("zones.geojson")
 out.write_text(json.dumps({"type": "FeatureCollection", "features": features}, separators=(",", ":")))
 print(f"{len(features)} zones, {out.stat().st_size / 1e6:.2f} MB -> {out}")

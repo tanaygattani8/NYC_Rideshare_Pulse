@@ -1,0 +1,110 @@
+---
+title: "Geography"
+format: dashboard
+scrolling: true   # a map and a flow diagram need real height; this page scrolls
+---
+
+```{python}
+#| include: false
+import json
+from pathlib import Path
+
+import numpy as np
+import plotly.graph_objects as go
+from _data import query, latest_month, last_12_months
+from _style import ACCENT, MUTED, NEUTRAL, SEQUENTIAL, tidy
+
+latest = latest_month()
+zones = json.loads(Path("zones.geojson").read_text())
+# Zones 57, 104 and 105 have no outline of their own (see make_zones.py, MAP_ALIASES), so their
+# trips are counted on the outline that holds them: 57 -> 56 (Corona), 104/105 -> 103 (islands).
+z = query(f"""
+    select map_zone_id as zone_id, any_value(zone_name) as zone_name, any_value(borough) as borough,
+           sum(pickups) as pickups, sum(dropoffs) as dropoffs,
+           safe_divide(sum(gross_fare), sum(fare_trips)) as avg_fare
+    from (
+        select *, case zone_id when 57 then 56 when 104 then 103 when 105 then 103 else zone_id end as map_zone_id
+        from agg_zone_daily
+        where {last_12_months(latest, "pickup_date")} and is_known_zone   -- 264/265 have no shape
+    )
+    group by map_zone_id
+    order by map_zone_id
+""")
+SIDES = ["pickups", "dropoffs"]
+
+def toggle(n_traces_per_side):
+    """In-chart Pickups/Dropoffs buttons: show one side's traces, hide the other's."""
+    return [dict(type="buttons", direction="right", x=0, y=1.12, showactive=True, buttons=[
+        dict(label=side.title(), method="update",
+             args=[{"visible": [s == side for s in SIDES for _ in range(n_traces_per_side)]}])
+        for side in SIDES])]
+```
+
+## Row
+
+::: {.card .page-question}
+**Where do trips start and end, and how do the airports connect to the city?** The 12 months to `{python} f"{latest:%B %Y}"`, Uber and Lyft combined.
+:::
+
+## Row {height=560px}
+
+```{python}
+#| title: "Trips by taxi zone"
+# One expression: dashboard cells display every value a line returns, even inside loops.
+(go.Figure([
+    go.Choropleth(
+        # Log scale: the airports (~800k) would otherwise wash every neighbourhood out pale.
+        geojson=zones, featureidkey="properties.zone_id", locations=z.zone_id,
+        z=np.log10(z[side].clip(lower=1)),
+        colorscale=SEQUENTIAL, marker_line_color="white", marker_line_width=0.4,
+        visible=(side == "pickups"),
+        colorbar=dict(title=dict(text=side.title() + " (log)", side="right"), thickness=12,
+                      tickvals=[2, 3, 4, 5, 6], ticktext=["100", "1K", "10K", "100K", "1M"]),
+        customdata=z[["zone_name", "borough", "avg_fare", side]],
+        hovertemplate="<b>%{customdata[0]}</b>, %{customdata[1]}<br>%{customdata[3]:,.0f} " + side
+                      + "<br>avg fare $%{customdata[2]:.2f}<extra></extra>")
+    for side in SIDES])
+    # Explicit city bounds (Staten Island to eastern Queens, incl. Newark airport): Plotly's
+    # fitbounds stops zooming well short of a city-sized area, leaving a small map.
+    .update_geos(projection_type="mercator", lonaxis_range=[-74.26, -73.69],
+                 lataxis_range=[40.49, 40.92], visible=False)
+    .update_layout(updatemenus=toggle(1), hovermode="closest", margin=dict(t=40)))
+```
+
+```{python}
+#| title: "Busiest 10 zones"
+def top10(side):
+    top = z.nlargest(10, side).sort_values(side)
+    return go.Bar(x=top[side], y=top.zone_name, orientation="h", visible=(side == "pickups"),
+                  marker_color=[NEUTRAL] * 9 + [ACCENT],  # the #1 zone is the point
+                  hovertemplate="%{y}: %{x:,.0f} " + side + "<extra></extra>")
+
+tidy(go.Figure([top10(side) for side in SIDES])
+     .update_layout(updatemenus=toggle(1), hovermode="closest", showlegend=False, margin=dict(t=40)))
+```
+
+## Row {height=480px}
+
+```{python}
+#| title: "Airport trips: where they come from and go to"
+f = query(f"""
+    select from_area, to_area, sum(trips) as trips,
+           safe_divide(sum(gross_fare), sum(fare_trips)) as avg_fare
+    from agg_borough_flows
+    where {last_12_months(latest)}
+      and (from_area like '%Airport' or to_area like '%Airport')
+    group by 1, 2
+    order by 1, 2
+""")
+sources, targets = sorted(f.from_area.unique()), sorted(f.to_area.unique())
+labels = sources + targets            # separate left and right nodes so every flow reads left -> right
+color = [ACCENT if "Airport" in a else NEUTRAL for a in labels]
+go.Figure(go.Sankey(
+    node=dict(label=labels, color=color, pad=12, thickness=14),
+    link=dict(source=[sources.index(a) for a in f.from_area],
+              target=[len(sources) + targets.index(a) for a in f.to_area],
+              value=f.trips, color="rgba(184,184,180,0.35)", customdata=f.avg_fare,
+              hovertemplate="%{source.label} → %{target.label}<br>%{value:,.0f} trips"
+                            "<br>avg fare $%{customdata:.2f}<extra></extra>"),
+)).update_layout(hovermode="closest", font=dict(color=MUTED))
+```
