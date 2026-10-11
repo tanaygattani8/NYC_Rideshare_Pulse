@@ -1,6 +1,7 @@
 ---
 title: "Overview"
 format: dashboard
+scrolling: true   # fixed-height rows: charts are sized right when they first draw
 ---
 
 ```{python}
@@ -29,13 +30,13 @@ take_before = None if before is None else 1 - before.driver_pay / before.gross_f
 by_provider = m[m.provider.isin(PROVIDER)]   # totals keep every provider; colored charts show these two
 ```
 
-## Row {height=15%}
+## Row
 
 ::: {.card .page-question}
 **How big is NYC ride-hailing, and where is it heading?** Every Uber and Lyft trip in NYC TLC records, monthly since January 2022. Latest month: `{python} f"{latest:%B %Y}"`.
 :::
 
-## Row {height=20%}
+## Row
 
 ```{python}
 kpi_strip([
@@ -50,7 +51,7 @@ kpi_strip([
 ])
 ```
 
-## Row
+## Row {height=460px}
 
 ```{python}
 #| title: "Monthly trips by provider"

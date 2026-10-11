@@ -1,6 +1,7 @@
 ---
 title: "Demand"
 format: dashboard
+scrolling: true   # fixed-height rows: charts are sized right when they first draw
 ---
 
 ```{python}
@@ -13,13 +14,13 @@ latest = latest_month()
 window = last_12_months(latest)
 ```
 
-## Row {height=15%}
+## Row
 
 ::: {.card .page-question}
 **When does New York ride, and does weather change it?** Typical patterns over the 12 months to `{python} f"{latest:%B %Y}"`, Uber and Lyft combined.
 :::
 
-## Row {height=45%}
+## Row {height=380px}
 
 ```{python}
 #| title: "Average trips per hour, by day and hour"
@@ -40,7 +41,7 @@ days = heat.drop_duplicates("day_of_week").set_index("day_of_week").day_name
                          coloraxis_colorbar=dict(title=dict(side="right"), thickness=12)))
 ```
 
-## Row
+## Row {height=400px}
 
 ```{python}
 #| title: "Weekdays vs weekends, trips per hour"

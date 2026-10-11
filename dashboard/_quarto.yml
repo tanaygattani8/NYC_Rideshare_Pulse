@@ -23,7 +23,6 @@ website:
 format:
   dashboard:
     theme: [cosmo, theme.scss]
-    include-after-body: _fit-charts.html   # charts re-fit their cards after the grid settles
 
 execute:
   echo: false     # show charts, not the Python that made them
