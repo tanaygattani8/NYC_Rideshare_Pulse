@@ -1,0 +1,121 @@
+---
+title: "Money"
+format: dashboard
+scrolling: true   # KPI strip + three charts: too much for one screen at a readable size
+---
+
+```{python}
+#| include: false
+import plotly.express as px
+from _data import query, latest_month, last_12_months
+from _calc import bucket_quantile, delta_text, yoy
+from _style import ACCENT, INK, PROVIDER, SECOND, kpi_strip, label_ends, tidy
+
+latest = latest_month()
+prior = latest.replace(year=latest.year - 1)
+m = query("""
+    select month_start, provider, fare_trips, gross_fare, driver_pay, take_rate
+    from agg_take_rate_monthly
+    order by month_start, provider
+""")
+tips = query("""
+    select month_start, sum(tips) as tips, sum(fare_trips) as fare_trips
+    from agg_hourly_demand
+    group by month_start
+    order by month_start
+""").set_index("month_start")
+tot = m.groupby("month_start")[["fare_trips", "gross_fare", "driver_pay"]].sum()
+tot["take_rate"] = 1 - tot.driver_pay / tot.gross_fare      # ratio of sums
+tot["avg_fare"] = tot.gross_fare / tot.fare_trips
+tot["avg_pay"] = tot.driver_pay / tot.fare_trips
+tot["avg_tip"] = tips.tips / tips.fare_trips
+first = tot.index.min()
+now = tot.loc[latest]
+before = tot.loc[prior] if prior in tot.index else None
+versus = f"{prior:%b %Y}"
+
+def change(col):
+    return delta_text(yoy(now[col], None if before is None else before[col]), versus)
+```
+
+## Row
+
+::: {.card .page-question}
+**Who gets the rider's dollar?** The platform's take rate is the share of the base fare that doesn't reach the driver: 1 − driver pay ÷ base fare, summed over all trips.
+:::
+
+## Row
+
+```{python}
+kpi_strip([
+    ("Take rate", f"{now.take_rate:.1%}",
+     delta_text(now.take_rate - tot.take_rate.loc[first], f"{first:%b %Y}", unit="pp")),
+    ("Avg fare", f"${now.avg_fare:.2f}", change("avg_fare")),
+    ("Avg driver pay", f"${now.avg_pay:.2f}", change("avg_pay")),
+    ("Avg tip", f"${now.avg_tip:.2f}", change("avg_tip")),
+])
+```
+
+## Row {height=440px}
+
+```{python}
+#| title: "Take rate over time"
+prov = m[m.provider.isin(PROVIDER)]
+fig = (px.line(prov, x="month_start", y="take_rate", color="provider", color_discrete_map=PROVIDER)
+       .add_scatter(x=tot.index, y=tot.take_rate, name="All rides", mode="lines+markers",
+                    line=dict(color=ACCENT, width=3), marker=dict(color=ACCENT)))
+for when, side in ((first, "center"), (latest, "right")):  # latest sits left of its point,
+    # clear of the end label. Assignment, not a bare call: cells display every returned value.
+    fig = fig.add_annotation(x=when, y=tot.take_rate.loc[when], text=f"{tot.take_rate.loc[when]:.1%}",
+                             showarrow=False, yshift=14, xanchor=side, font=dict(color=INK))
+label_ends(tidy(fig.update_yaxes(tickformat=".0%")))
+```
+
+## Row {height=440px}
+
+```{python}
+#| title: "Where $100 of base fares goes, by year"
+yr = query("""
+    select extract(year from month_start) as year, count(distinct month_start) as months,
+           sum(gross_fare) as fare, sum(driver_pay) as pay
+    from agg_take_rate_monthly
+    group by 1
+    order by 1
+""")
+yr["label"] = yr.year.astype(str) + yr.months.map(lambda n: "" if n == 12 else f" ({n} mo)")
+yr["Driver pay"] = 100 * yr.pay / yr.fare
+yr["Platform keeps"] = 100 - yr["Driver pay"]
+long = yr.melt(id_vars="label", value_vars=["Driver pay", "Platform keeps"], var_name="share", value_name="dollars")
+tidy(px.bar(long, x="label", y="dollars", color="share", text_auto=".0f",
+            color_discrete_map={"Driver pay": SECOND, "Platform keeps": ACCENT})
+     .update_yaxes(tickprefix="$", range=[0, 100])
+     .update_layout(hovermode="closest"))
+```
+
+```{python}
+#| title: "What a ride costs: base fare, last 12 months"
+h = query(f"""
+    select provider, bucket, sum(trips) as trips
+    from agg_trip_distributions
+    where measure = 'fare' and {last_12_months(latest)}
+    group by 1, 2
+    order by 1, 2
+""")
+h = h[h.provider.isin(PROVIDER)]
+h["share"] = h.trips / h.groupby("provider").trips.transform("sum")   # each provider sums to 100%
+fig = px.bar(h, x="bucket", y="share", color="provider", barmode="group",
+             color_discrete_map=PROVIDER, category_orders={"provider": list(PROVIDER)})
+medians = {name: bucket_quantile(h[h.provider == name].bucket, h[h.provider == name].trips, 0.5, width=5)
+           for name in PROVIDER}
+if len(set(medians.values())) == 1:   # same median: say it once instead of stacking two labels
+    fig = fig.add_vline(x=medians["Uber"], line_dash="dot", line_color=INK,
+                        annotation_text=f"half of Uber and Lyft fares under ${medians['Uber']}",
+                        annotation_font_color=INK)
+else:
+    for (name, median), place in zip(medians.items(), ("top right", "bottom right")):
+        fig = fig.add_vline(x=median, line_dash="dot", line_color=PROVIDER[name],
+                            annotation_text=f"half of {name} fares under ${median}",
+                            annotation_position=place, annotation_font_color=INK)
+tidy(fig.update_yaxes(tickformat=".0%").update_xaxes(tickprefix="$", dtick=10)
+     .update_layout(hovermode="closest"))
+```

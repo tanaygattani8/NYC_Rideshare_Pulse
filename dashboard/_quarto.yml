@@ -12,6 +12,7 @@ website:
       - overview.qmd
       - demand.qmd
       - geography.qmd
+      - money.qmd
     right:
       - icon: github
         href: https://github.com/tanaygattani8/NYC_Rideshare_Pulse
