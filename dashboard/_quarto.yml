@@ -1,9 +1,24 @@
 project:
   type: website
   output-dir: _site
+  pre-render: _freshness.py   # writes _variables.yml (data_through, built) for the footer
 
 website:
   title: "NYC Rideshare Pulse"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+    right:
+      - icon: github
+        href: https://github.com/tanaygattani8/NYC_Rideshare_Pulse
+  page-footer:
+    center: "NYC TLC High-Volume FHV trip records · weather: Open-Meteo (CC BY 4.0) · data through {{< var data_through >}} · built {{< var built >}}"
+
+format:
+  dashboard:
+    theme: [cosmo, theme.scss]
 
 execute:
-  echo: false   # show charts, not the Python that made them
+  echo: false     # show charts, not the Python that made them
+  warning: false  # library warnings stay in the build log, never on a visitor's page (errors still fail)
