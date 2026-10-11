@@ -31,3 +31,15 @@ models:
 
   - name: agg_demand_profile
     description: View. Average trips per hour slot by month, weekday and hour.
+
+  - name: agg_trip_distributions
+    description: Month x provider x measure x bucket trip counts. The only way to draw a histogram or read a percentile from gold.
+    columns:
+      - name: measure
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['fare', 'wait']
+      - name: bucket
+        data_tests:
+          - not_null

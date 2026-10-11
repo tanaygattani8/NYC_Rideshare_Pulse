@@ -11,3 +11,10 @@ select 'agg_zone_daily', to_json_string(struct(pickup_date, pickup_zone_id, prov
 from {{ ref('agg_zone_daily') }}
 group by 1, 2
 having count(*) > 1
+
+union all
+
+select 'agg_trip_distributions', to_json_string(struct(month_start, provider, measure, bucket)), count(*)
+from {{ ref('agg_trip_distributions') }}
+group by 1, 2
+having count(*) > 1
