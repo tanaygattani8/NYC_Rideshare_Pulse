@@ -1,0 +1,104 @@
+---
+title: "Operations"
+format: dashboard
+scrolling: true   # four charts: two rows at a readable height
+---
+
+```{python}
+#| include: false
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from _data import query, latest_month, last_12_months
+from _calc import bucket_quantile
+from _style import ACCENT, INK, PROVIDER, label_ends, tidy
+
+latest = latest_month()
+window = last_12_months(latest)
+TOLL_START = "2025-01-05"   # NYC congestion pricing began 5 January 2025
+```
+
+## Row
+
+::: {.card .page-question}
+**How long do riders wait, and what did congestion pricing change?** Wait = request to pickup. Waits under 0 (scheduled rides) or over an hour are left out.
+:::
+
+## Row {height=420px}
+
+```{python}
+#| title: "Average wait by hour of day, last 12 months"
+w = query(f"""
+    select hour_of_day, provider, safe_divide(sum(wait_seconds), sum(wait_trips)) / 60 as wait_min
+    from agg_hourly_demand
+    where {window} and provider in ('Uber', 'Lyft')
+    group by 1, 2
+    order by 2, 1
+""")
+label_ends(tidy(px.line(w, x="hour_of_day", y="wait_min", color="provider", markers=True,
+                        color_discrete_map=PROVIDER, category_orders={"provider": list(PROVIDER)})
+                .update_yaxes(ticksuffix=" min")))
+```
+
+```{python}
+#| title: "How long riders waited, last 12 months"
+d = query(f"""
+    select bucket, sum(trips) as trips
+    from agg_trip_distributions
+    where measure = 'wait' and {window}
+    group by 1
+    order by 1
+""")
+d["share"] = d.trips / d.trips.sum()
+fig = px.bar(d, x="bucket", y="share").update_traces(marker_color=ACCENT)
+for q, words, place in ((0.5, "half", "top right"), (0.9, "9 in 10", "bottom right")):
+    edge = bucket_quantile(d.bucket, d.trips, q, width=1)
+    # Assignment, not a bare call: dashboard cells display every returned value, even in loops.
+    fig = fig.add_vline(x=edge, line_dash="dot", line_color=INK, annotation_position=place,
+                        annotation_text=f"{words} picked up within {edge} min", annotation_font_color=INK)
+tidy(fig.update_yaxes(tickformat=".0%").update_xaxes(ticksuffix=" min", dtick=5)
+     .update_layout(hovermode="closest"))
+```
+
+## Row {height=480px}
+
+```{python}
+#| title: "Share of trips shared with another rider"
+s = query("""
+    select month_start, safe_divide(sum(shared_trips), sum(trips)) as shared_share
+    from agg_hourly_demand
+    group by 1
+    order by 1
+""")
+tidy(px.line(s, x="month_start", y="shared_share", markers=True)
+     .update_traces(line_color=ACCENT, marker_color=ACCENT)
+     .update_yaxes(tickformat=".1%"))
+```
+
+```{python}
+#| title: "Congestion pricing: fees collected and Manhattan pickups"
+fees = query("""
+    select month_start, sum(cbd_congestion_fees) as fees
+    from agg_hourly_demand
+    where month_start >= '2025-01-01'   -- the fee didn't exist before; don't draw fake zeros
+    group by 1
+    order by 1
+""")
+man = query("""
+    select date_trunc(pickup_date, month) as month_start, sum(pickups) as pickups
+    from agg_zone_daily
+    where borough = 'Manhattan' and pickup_date >= '2024-07-01'
+    group by 1
+    order by 1
+""")
+# Two panels sharing the time axis: two measures, two scales, never one dual-axis chart.
+fig = (make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.12,
+                     subplot_titles=("CBD congestion fees collected", "Manhattan pickups (whole borough)"))
+       .add_trace(go.Bar(x=fees.month_start, y=fees.fees, marker_color=ACCENT, name="Fees"), row=1, col=1)
+       .add_trace(go.Scatter(x=man.month_start, y=man.pickups, mode="lines+markers",
+                             line=dict(color=INK), name="Pickups"), row=2, col=1)
+       .add_vline(x=TOLL_START, line_dash="dot", line_color=INK)
+       .add_annotation(x=TOLL_START, y=1, yref="paper", text="toll starts 5 Jan 2025", showarrow=False,
+                       xanchor="left", xshift=4, font=dict(color=INK)))
+tidy(fig.update_yaxes(tickprefix="$", row=1, col=1).update_layout(showlegend=False))
+```
