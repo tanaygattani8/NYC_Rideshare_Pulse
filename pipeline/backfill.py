@@ -9,7 +9,7 @@ Per month:
   5. empty bronze, delete the local file
 Then delete silver partitions older than the SILVER_MONTHS window.
 
-Safe to stop and re-run at any point: "done" means present in both gold tables, and every
+Safe to stop and re-run at any point: "done" means present in all four incremental gold tables, and every
 step overwrites instead of appending. Stops before the next month would exceed the daily
 query budget. The Phase 3 monthly job is this same script finding one new month.
 
@@ -65,10 +65,16 @@ def bytes_billed_since(client, since) -> int:
 
 
 def done_months(client) -> set[date]:
+    # Done = present in EVERY incremental gold table. A run that died between models
+    # leaves its month to be redone rather than half-present.
     rows = query(client, f"""
         select month_start as m from `{PROJECT}.gold.agg_hourly_demand` group by 1
         intersect distinct
-        select date_trunc(pickup_date, month) from `{PROJECT}.gold.agg_zone_daily` group by 1""")
+        select date_trunc(pickup_date, month) from `{PROJECT}.gold.agg_zone_daily` group by 1
+        intersect distinct
+        select month_start from `{PROJECT}.gold.agg_trip_distributions` group by 1
+        intersect distinct
+        select month_start from `{PROJECT}.gold.agg_borough_flows` group by 1""")
     return {r.m for r in rows}
 
 

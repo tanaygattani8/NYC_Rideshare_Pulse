@@ -41,4 +41,4 @@ jobs:
 
       - name: dbt build into ci_* datasets
         working-directory: dbt
-        run: dbt build --target ci
+        run: dbt build --target ci --full-refresh   # ci_* is scratch: always build from nothing, so schema changes never trip on_schema_change
