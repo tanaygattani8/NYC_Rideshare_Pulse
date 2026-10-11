@@ -1,0 +1,73 @@
+---
+title: "Overview"
+format: dashboard
+---
+
+```{python}
+#| include: false
+import plotly.express as px
+from _data import query, latest_month
+from _calc import compact, delta_text, yoy
+from _style import ACCENT, PROVIDER, kpi_strip, tidy
+
+latest = latest_month()
+prior = latest.replace(year=latest.year - 1)
+m = query("""
+    select month_start, provider, trips, fare_trips, gross_fare, driver_pay
+    from agg_take_rate_monthly
+    order by month_start, provider
+""")
+tot = m.groupby("month_start")[["trips", "fare_trips", "gross_fare", "driver_pay"]].sum()
+now, before = tot.loc[latest], (tot.loc[prior] if prior in tot.index else None)
+versus = f"{prior:%b %Y}"
+
+def change(col):
+    return delta_text(yoy(now[col], None if before is None else before[col]), versus)
+
+take_now = 1 - now.driver_pay / now.gross_fare
+take_before = None if before is None else 1 - before.driver_pay / before.gross_fare
+by_provider = m[m.provider.isin(PROVIDER)]   # totals keep every provider; colored charts show these two
+```
+
+## Row {height=15%}
+
+::: {.card .page-question}
+**How big is NYC ride-hailing, and where is it heading?** Every Uber and Lyft trip in NYC TLC records, monthly since January 2022. Latest month: `{python} f"{latest:%B %Y}"`.
+:::
+
+## Row {height=20%}
+
+```{python}
+kpi_strip([
+    ("Trips", compact(now.trips), change("trips")),
+    ("Base fares", "$" + compact(now.gross_fare), change("gross_fare")),
+    ("Driver pay", "$" + compact(now.driver_pay), change("driver_pay")),
+    ("Take rate", f"{take_now:.1%}",
+     delta_text(None if take_before is None else take_now - take_before, versus, unit="pp")),
+    ("Avg fare", f"${now.gross_fare / now.fare_trips:.2f}",
+     delta_text(None if before is None else yoy(now.gross_fare / now.fare_trips,
+                                                before.gross_fare / before.fare_trips), versus)),
+])
+```
+
+## Row
+
+```{python}
+#| title: "Monthly trips by provider"
+tidy(
+    px.area(by_provider, x="month_start", y="trips", color="provider",
+            color_discrete_map=PROVIDER, category_orders={"provider": list(PROVIDER)})
+    .update_xaxes(rangeslider_visible=True)
+)
+```
+
+```{python}
+#| title: "Uber's share of Uber + Lyft trips"
+share = by_provider.pivot(index="month_start", columns="provider", values="trips")
+share = (share["Uber"] / share.sum(axis=1)).rename("Uber share").reset_index()
+tidy(
+    px.line(share, x="month_start", y="Uber share", markers=True)
+    .update_traces(line_color=ACCENT, marker_color=ACCENT)
+    .update_yaxes(tickformat=".0%")
+)
+```

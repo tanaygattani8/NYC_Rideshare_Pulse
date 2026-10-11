@@ -19,11 +19,13 @@ pio.templates["pulse"] = go.layout.Template(
         paper_bgcolor="white",
         plot_bgcolor="white",
         colorway=list(PROVIDER.values()),
-        xaxis=dict(showgrid=False, linecolor=GRID, ticks=""),
-        yaxis=dict(gridcolor=GRID, zeroline=False),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text=""),
+        xaxis=dict(showgrid=False, linecolor=GRID, ticks="", automargin=True),
+        yaxis=dict(gridcolor=GRID, zeroline=False, automargin=True),  # automargin: tick labels never clipped
+        # entrywidth: fixed slots, because Plotly measures labels before the card is laid out
+        # and got 0 px, stacking every entry at x=0.
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text="", entrywidth=90),
         hovermode="x unified",
-        margin=dict(l=8, r=8, t=24, b=8),
+        margin=dict(l=8, r=8, t=40, b=8),  # t: room for the legend that sits above the plot
     ),
     data=dict(scatter=[go.Scatter(line=dict(width=2), marker=dict(size=8))]),
 )
@@ -31,8 +33,8 @@ pio.templates.default = "pulse"
 
 
 def tidy(fig):
-    """Drop axis titles: every card already has a title saying what is plotted."""
-    return fig.update_xaxes(title_text=None).update_yaxes(title_text=None)
+    """Drop axis and legend titles: every card already has a title saying what is plotted."""
+    return fig.update_xaxes(title_text=None).update_yaxes(title_text=None).update_layout(legend_title_text=None)
 
 
 def label_ends(fig):
