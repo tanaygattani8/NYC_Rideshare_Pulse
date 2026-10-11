@@ -49,3 +49,14 @@ models:
       - name: bucket
         data_tests:
           - not_null
+
+  - name: agg_borough_flows
+    description: Month x provider x from_area x to_area. Airports are areas of their own (dim_zone.area).
+    columns:
+      - name: from_area
+        description: Null would mean a pickup zone missing from dim_zone.
+        data_tests:
+          - not_null
+      - name: to_area
+        data_tests:
+          - not_null

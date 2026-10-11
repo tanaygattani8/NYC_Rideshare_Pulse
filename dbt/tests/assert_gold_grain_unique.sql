@@ -18,3 +18,10 @@ select 'agg_trip_distributions', to_json_string(struct(month_start, provider, me
 from {{ ref('agg_trip_distributions') }}
 group by 1, 2
 having count(*) > 1
+
+union all
+
+select 'agg_borough_flows', to_json_string(struct(month_start, provider, from_area, to_area)), count(*)
+from {{ ref('agg_borough_flows') }}
+group by 1, 2
+having count(*) > 1
