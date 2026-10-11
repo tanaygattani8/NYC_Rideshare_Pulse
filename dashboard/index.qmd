@@ -11,7 +11,8 @@ df = query("""
     select month_start, provider, gross_fare, driver_pay, take_rate
     from agg_take_rate_monthly
     where provider in ('Uber', 'Lyft')
-    order by month_start
+    order by month_start, provider  -- provider too: ties come back in any order, and plotly
+                                    -- colors series by first appearance, so colors would swap
 """)
 latest = df[df.month_start == df.month_start.max()]
 latest_rate = 1 - latest.driver_pay.sum() / latest.gross_fare.sum()  # ratio of sums
