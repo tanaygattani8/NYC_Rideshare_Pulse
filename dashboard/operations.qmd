@@ -50,9 +50,14 @@ d = query(f"""
     order by 1
 """)
 d["share"] = d.trips / d.trips.sum()
-fig = px.bar(d, x="bucket", y="share").update_traces(marker_color=ACCENT)
+d["mid"] = d.bucket + 0.5   # bars span their real minute, so a cut-off line lands on a bar edge
+d["range"] = d.bucket.map(lambda b: "30+ min" if b == 30 else f"{b}–{b + 1} min")
+fig = (px.bar(d, x="mid", y="share", custom_data=["range"])
+       .update_traces(marker_color=ACCENT, hovertemplate="%{customdata[0]}: %{y:.1%}<extra></extra>"))
 for q, words, place in ((0.5, "half", "top right"), (0.9, "9 in 10", "bottom right")):
-    edge = bucket_quantile(d.bucket, d.trips, q, width=1)
+    edge = bucket_quantile(d.bucket, d.trips, q, width=1, top=30)
+    if edge is None:   # lands in "30+ min": no upper edge to draw or state
+        continue
     # Assignment, not a bare call: dashboard cells display every returned value, even in loops.
     fig = fig.add_vline(x=edge, line_dash="dot", line_color=INK, annotation_position=place,
                         annotation_text=f"{words} picked up within {edge} min", annotation_font_color=INK)

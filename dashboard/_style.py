@@ -30,6 +30,9 @@ pio.templates["pulse"] = go.layout.Template(
     data=dict(scatter=[go.Scatter(line=dict(width=2), marker=dict(size=8))]),
 )
 pio.templates.default = "pulse"
+# Load plotly.js once from its CDN (browser-cached across pages) instead of embedding ~4.8 MB
+# into every page.
+pio.renderers.default = "notebook_connected"
 
 
 def tidy(fig):

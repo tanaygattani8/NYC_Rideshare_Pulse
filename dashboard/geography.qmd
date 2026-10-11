@@ -61,8 +61,10 @@ def toggle(n_traces_per_side):
         colorbar=dict(title=dict(text=side.title() + " (log)", side="right"), thickness=12,
                       tickvals=[2, 3, 4, 5, 6], ticktext=["100", "1K", "10K", "100K", "1M"]),
         customdata=z[["zone_name", "borough", "avg_fare", side]],
+        # Fares belong to trips that START in a zone, so only the pickups view shows one.
         hovertemplate="<b>%{customdata[0]}</b>, %{customdata[1]}<br>%{customdata[3]:,.0f} " + side
-                      + "<br>avg fare $%{customdata[2]:.2f}<extra></extra>")
+                      + ("<br>avg fare $%{customdata[2]:.2f}" if side == "pickups" else "")
+                      + "<extra></extra>")
     for side in SIDES])
     # Explicit city bounds (Staten Island to eastern Queens, incl. Newark airport): Plotly's
     # fitbounds stops zooming well short of a city-sized area, leaving a small map.

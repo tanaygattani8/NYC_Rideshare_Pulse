@@ -103,11 +103,15 @@ h = query(f"""
 """)
 h = h[h.provider.isin(PROVIDER)]
 h["share"] = h.trips / h.groupby("provider").trips.transform("sum")   # each provider sums to 100%
-fig = px.bar(h, x="bucket", y="share", color="provider", barmode="group",
-             color_discrete_map=PROVIDER, category_orders={"provider": list(PROVIDER)})
-medians = {name: bucket_quantile(h[h.provider == name].bucket, h[h.provider == name].trips, 0.5, width=5)
-           for name in PROVIDER}
-if len(set(medians.values())) == 1:   # same median: say it once instead of stacking two labels
+h["mid"] = h.bucket + 2.5   # bars span their real $5 range, so a cut-off line lands on a bar edge
+h["range"] = h.bucket.map(lambda b: "$100+" if b == 100 else f"${b}–{b + 5}")
+fig = (px.bar(h, x="mid", y="share", color="provider", barmode="group", custom_data=["range"],
+              color_discrete_map=PROVIDER, category_orders={"provider": list(PROVIDER)})
+       .update_traces(hovertemplate="%{customdata[0]}: %{y:.1%}"))
+medians = {name: bucket_quantile(h[h.provider == name].bucket, h[h.provider == name].trips, 0.5,
+                                 width=5, top=100) for name in PROVIDER}
+medians = {name: m for name, m in medians.items() if m is not None}   # a median in "$100+" has no edge
+if len(medians) == len(PROVIDER) and len(set(medians.values())) == 1:   # same median: say it once
     fig = fig.add_vline(x=medians["Uber"], line_dash="dot", line_color=INK,
                         annotation_text=f"half of Uber and Lyft fares under ${medians['Uber']}",
                         annotation_font_color=INK)

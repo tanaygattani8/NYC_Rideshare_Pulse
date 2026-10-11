@@ -24,14 +24,15 @@ def compact(n):
     return f"{n:,.0f}"
 
 
-def bucket_quantile(buckets, counts, q, width):
+def bucket_quantile(buckets, counts, q, width, top=None):
     """Upper edge of the bucket where the running share of trips reaches q.
-    With 1-minute wait buckets that reads as 'a share q of riders waited under X minutes'."""
+    With 1-minute wait buckets that reads as 'a share q of riders waited under X minutes'.
+    `top` is the open-ended last bucket ("30+ min"): it has no upper edge, so None."""
     total, running = sum(counts), 0
     for bucket, count in sorted(zip(buckets, counts)):
         running += count
         if running >= q * total:
-            return bucket + width
+            return None if bucket == top else bucket + width
     return None
 
 if __name__ == "__main__":
@@ -46,4 +47,7 @@ if __name__ == "__main__":
     assert bucket_quantile([0, 1, 2], [5, 4, 1], 0.5, width=1) == 1
     assert bucket_quantile([0, 1, 2], [5, 4, 1], 0.9, width=1) == 2
     assert bucket_quantile([2, 0, 1], [1, 5, 4], 0.9, width=1) == 2  # input order doesn't matter
+    # crossing in the open-ended top bucket ("30+ min"): there is no upper edge to report
+    assert bucket_quantile([0, 30], [1, 9], 0.9, width=1, top=30) is None
+    assert bucket_quantile([0, 29], [1, 9], 0.9, width=1, top=30) == 30  # 29-30 is a closed bucket
     print("ok")
