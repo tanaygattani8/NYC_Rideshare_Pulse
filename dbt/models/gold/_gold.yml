@@ -16,10 +16,16 @@ models:
           - not_null
 
   - name: agg_zone_daily
-    description: Day x pickup zone x provider, full history, zone attributes denormalized.
+    description: Day x zone x provider, full history. Pickups and dropoffs per zone (dropoffs filed under the trip's pickup date); fare and wait measures are pickup-side.
     columns:
+      - name: zone_id
+        data_tests:
+          - not_null
       - name: borough
-        description: Null would mean a pickup zone missing from dim_zone.
+        description: Null would mean a zone missing from dim_zone.
+        data_tests:
+          - not_null
+      - name: area
         data_tests:
           - not_null
 

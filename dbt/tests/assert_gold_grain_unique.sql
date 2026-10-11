@@ -7,7 +7,7 @@ having count(*) > 1
 
 union all
 
-select 'agg_zone_daily', to_json_string(struct(pickup_date, pickup_zone_id, provider)), count(*)
+select 'agg_zone_daily', to_json_string(struct(pickup_date, zone_id, provider)), count(*)
 from {{ ref('agg_zone_daily') }}
 group by 1, 2
 having count(*) > 1

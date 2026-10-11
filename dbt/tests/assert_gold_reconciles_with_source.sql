@@ -17,7 +17,7 @@ gold as (
            sum(trips) as trips, sum(gross_fare) as gross_fare
     from {{ ref('agg_hourly_demand') }} group by 1, 2
     union all
-    select 'agg_zone_daily', date_trunc(pickup_date, month), sum(trips), sum(gross_fare)
+    select 'agg_zone_daily', date_trunc(pickup_date, month), sum(pickups), sum(gross_fare)
     from {{ ref('agg_zone_daily') }} group by 1, 2
 )
 
