@@ -1,0 +1,77 @@
+---
+title: "Demand"
+format: dashboard
+---
+
+```{python}
+#| include: false
+import plotly.express as px
+from _data import query, latest_month, last_12_months
+from _style import ACCENT, SECOND, SEQUENTIAL, tidy
+
+latest = latest_month()
+window = last_12_months(latest)
+```
+
+## Row {height=15%}
+
+::: {.card .page-question}
+**When does New York ride, and does weather change it?** Typical patterns over the 12 months to `{python} f"{latest:%B %Y}"`, Uber and Lyft combined.
+:::
+
+## Row {height=45%}
+
+```{python}
+#| title: "Average trips per hour, by day and hour"
+heat = query(f"""
+    select day_of_week, any_value(day_name) as day_name, hour_of_day,
+           sum(trips) / sum(hours_observed) as trips_per_hour   -- ratio of sums, not an average of averages
+    from agg_demand_profile
+    where {window}
+    group by day_of_week, hour_of_day
+    order by day_of_week, hour_of_day
+""")
+grid = heat.pivot(index="day_of_week", columns="hour_of_day", values="trips_per_hour")
+days = heat.drop_duplicates("day_of_week").set_index("day_of_week").day_name
+(px.imshow(grid.values, x=list(grid.columns), y=list(days[grid.index]), aspect="auto",
+          color_continuous_scale=SEQUENTIAL, labels=dict(x="Hour", y="", color="Trips/hour")
+          ).update_xaxes(dtick=2).update_yaxes(dtick=1)  # every weekday labelled, never thinned out
+          .update_layout(hovermode="closest",
+                         coloraxis_colorbar=dict(title=dict(side="right"), thickness=12)))
+```
+
+## Row
+
+```{python}
+#| title: "Weekdays vs weekends, trips per hour"
+prof = query(f"""
+    select hour_of_day, if(is_weekend, 'Weekend', 'Weekday') as day_type,
+           sum(trips) / count(distinct pickup_hour) as trips_per_hour
+    from agg_hourly_demand
+    where {window}
+    group by 1, 2
+    order by 2, 1
+""")
+# Legend only: both lines end at nearly the same value, so end labels would collide.
+tidy(px.line(prof, x="hour_of_day", y="trips_per_hour", color="day_type",
+             color_discrete_map={"Weekday": ACCENT, "Weekend": SECOND}, markers=True))
+```
+
+```{python}
+#| title: "Rain effect: trips per hour when it's wet vs dry, at the same hour"
+rain = query(f"""
+    select hour_of_day,
+           safe_divide(sum(if(is_precipitating, trips, 0)),
+                       count(distinct if(is_precipitating, pickup_hour, null)))     as wet,
+           safe_divide(sum(if(not is_precipitating, trips, 0)),
+                       count(distinct if(not is_precipitating, pickup_hour, null))) as dry
+    from agg_hourly_demand
+    where {window} and is_precipitating is not null
+    group by 1
+    order by 1
+""")
+rain["change"] = rain.wet / rain.dry - 1
+tidy(px.bar(rain, x="hour_of_day", y="change")
+     .update_traces(marker_color=ACCENT)
+     .update_yaxes(tickformat="+.0%", zeroline=True, zerolinecolor="#b8b8b4"))
+```

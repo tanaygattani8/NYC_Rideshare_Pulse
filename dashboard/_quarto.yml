@@ -10,6 +10,7 @@ website:
       - href: index.qmd
         text: Home
       - overview.qmd
+      - demand.qmd
     right:
       - icon: github
         href: https://github.com/tanaygattani8/NYC_Rideshare_Pulse
