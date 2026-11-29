@@ -32,6 +32,7 @@ node_modules/
 *.duckdb
 *.duckdb.wal
 *.parquet
+!dbt/fixtures/*.parquet
 *.csv
 *.pkl
 *.joblib
