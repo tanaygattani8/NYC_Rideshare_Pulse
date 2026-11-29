@@ -1,6 +1,6 @@
-# On every push and pull request: build every dbt model and run every test into separate
-# ci_* datasets, so broken SQL, refs or tests fail here instead of in the real warehouse.
-# Bronze is empty between pipeline runs, so this scans almost nothing.
+# On every push and pull request: run the pipeline's own code over the small committed fixture
+# (two real months, a few thousand trips), build every dbt model and test, and render the
+# dashboard from the result. No downloads, no cloud, no secrets: it can't cost anything.
 name: ci
 
 on:
@@ -9,25 +9,17 @@ on:
   pull_request:
 
 concurrency:
-  group: bigquery          # shared with pipeline.yml: CI waits rather than racing a running pipeline
-  cancel-in-progress: false
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true   # nothing shared to protect: a newer push makes an older run moot
 
 jobs:
-  dbt-build:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write      # lets the job request a GitHub OIDC token for workload identity
     steps:
       - uses: actions/checkout@v7
-
-      # Keyless auth: GitHub's OIDC token is exchanged for 1-hour Google credentials.
-      # Google only accepts tokens from this repository (see the provider's attribute condition).
-      - uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: projects/744387459773/locations/global/workloadIdentityPools/github/providers/github
-          service_account: pipeline-runner@nyc-rideshare-pulse.iam.gserviceaccount.com
 
       - uses: actions/setup-python@v7
         with:
@@ -36,9 +28,18 @@ jobs:
 
       - run: pip install -r requirements.txt
 
-      - name: Pipeline code imports cleanly
-        run: python pipeline/backfill.py --help
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: 1.10.19   # same as local
 
-      - name: dbt build into ci_* datasets
-        working-directory: dbt
-        run: dbt build --target ci --full-refresh   # ci_* is scratch: always build from nothing, so schema changes never trip on_schema_change
+      - name: Pipeline unit tests
+        run: python pipeline/test_build.py
+
+      - name: Dashboard self-check
+        run: python dashboard/_calc.py
+
+      - name: Fixture build (every dbt model and test, both months)
+        run: python pipeline/build.py --fixture --target ci
+
+      - name: Render dashboard
+        run: quarto render dashboard

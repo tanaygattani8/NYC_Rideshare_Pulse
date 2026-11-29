@@ -1,66 +1,87 @@
-# Runs pipeline/backfill.py: loads any TLC months missing from gold, newest first, and stops
-# before the daily BigQuery budget. With nothing to do it exits in seconds. Then rebuilds the
-# Quarto dashboard from gold.
+# Rebuilds the whole warehouse from NYC TLC's published files (pipeline/build.py), renders the
+# dashboard, and publishes both to GitHub Pages. Nothing is kept between runs. The daily check
+# builds only when TLC has published a month the live site doesn't have yet; a manual run
+# always builds. No accounts, no secrets.
 name: pipeline
 
 on:
   workflow_dispatch:
-    inputs:
-      args:
-        description: "Extra arguments for backfill.py, e.g. --max-months 1 or --month 2022-01"
-        required: false
-        default: ""
-  # Switched on once the dashboard has settled gold's shape. From then on this also performs
-  # the historical backfill, one budget's worth per day, then picks up each new TLC month.
+  # Switched on once the repo is public and the site is live (plan Task 9):
   # schedule:
-  #   - cron: "0 9 * * *"   # 09:00 UTC, just after BigQuery's daily quota resets at midnight Pacific
+  #   - cron: "0 9 * * *"   # daily; TLC publishes roughly monthly, so most days this is a 1-minute check
 
 concurrency:
-  group: bigquery          # never two runs at once: both would load into the same bronze table
-  cancel-in-progress: false
+  group: pipeline
+  cancel-in-progress: false   # never cut a publish in half
 
 jobs:
-  run:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 10
     permissions:
       contents: read
-      id-token: write
-    env:
-      PYTHONUNBUFFERED: "1"  # print progress live instead of when the job ends
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: projects/744387459773/locations/global/workloadIdentityPools/github/providers/github
-          service_account: pipeline-runner@nyc-rideshare-pulse.iam.gserviceaccount.com
-
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
-
       - run: pip install -r requirements.txt
+      - id: decide
+        name: Anything new on TLC?
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "manual run: always build"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            python pipeline/build.py --check
+          fi
 
-      # The input goes through an environment variable, never straight into the script,
-      # so text typed into the form can't be executed as shell code.
-      - name: Process months
-        env:
-          ARGS: ${{ inputs.args }}
-        run: python pipeline/backfill.py $ARGS
-
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    env:
+      PYTHONUNBUFFERED: "1"   # print each month's progress live
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
       - uses: quarto-dev/quarto-actions/setup@v2
         with:
-          version: 1.10.19   # same as local, so a page that renders here renders there
+          version: 1.10.19
 
-      # Rebuild the dashboard from gold. Until the repo is public (GitHub Pages needs that),
-      # the site is attached to the run as a downloadable zip instead of being deployed.
+      - name: Rebuild every month from TLC (dbt tests gate each month)
+        run: python pipeline/build.py
+
       - name: Render dashboard
         run: quarto render dashboard
 
-      - uses: actions/upload-artifact@v7
+      # The site (with the gold parquet files) as a Pages artifact. While the repo is private it
+      # simply stays downloadable on the run; once public, the deploy job publishes it.
+      - uses: actions/upload-pages-artifact@v5
         with:
-          name: dashboard-site
           path: dashboard/_site
-          retention-days: 7
+
+  deploy:
+    needs: build
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write   # lets GitHub Pages verify this deployment came from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
