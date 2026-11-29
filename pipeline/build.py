@@ -35,18 +35,25 @@ GOLD = ["agg_hourly_demand", "agg_zone_daily", "agg_trip_distributions", "agg_bo
         "agg_daily_metrics", "agg_take_rate_monthly", "agg_demand_profile"]
 START = date(2022, 1, 1)
 URL = "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_{:%Y-%m}.parquet"
+PAGES_URL = "https://tanaygattani8.github.io/NYC_Rideshare_Pulse/"  # the live site (GitHub Pages)
 FIXTURE_MONTHS = [date(2024, 12, 1), date(2025, 1, 1)]
-# The columns stg_trips reads. Everything else in TLC's files is left on their server.
-TRIP_COLUMNS = [
-    "hvfhs_license_num", "dispatching_base_num", "request_datetime", "on_scene_datetime",
-    "pickup_datetime", "dropoff_datetime", "PULocationID", "DOLocationID", "trip_miles",
-    "trip_time", "base_passenger_fare", "tolls", "bcf", "sales_tax", "congestion_surcharge",
-    "airport_fee", "cbd_congestion_fee", "tips", "driver_pay", "shared_request_flag",
-    "shared_match_flag", "wav_match_flag",
-]
+# The columns stg_trips reads, each with ONE declared type. TLC's own types drift (zone IDs are
+# 64-bit until 2023-01, 32-bit after); casting on load makes every month identical to dbt.
+# Everything else in TLC's files is left on their server.
+TRIP_SCHEMA = {
+    "hvfhs_license_num": "VARCHAR", "dispatching_base_num": "VARCHAR",
+    "request_datetime": "TIMESTAMP", "on_scene_datetime": "TIMESTAMP",
+    "pickup_datetime": "TIMESTAMP", "dropoff_datetime": "TIMESTAMP",
+    "PULocationID": "INTEGER", "DOLocationID": "INTEGER",   # zone IDs 1-265: 32 bits is lossless
+    "trip_miles": "DOUBLE", "trip_time": "BIGINT", "base_passenger_fare": "DOUBLE",
+    "tolls": "DOUBLE", "bcf": "DOUBLE", "sales_tax": "DOUBLE", "congestion_surcharge": "DOUBLE",
+    "airport_fee": "DOUBLE", "cbd_congestion_fee": "DOUBLE", "tips": "DOUBLE", "driver_pay": "DOUBLE",
+    "shared_request_flag": "VARCHAR", "shared_match_flag": "VARCHAR", "wav_match_flag": "VARCHAR",
+}
+TRIP_COLUMNS = list(TRIP_SCHEMA)
 # Columns some months lack (cbd_congestion_fee starts 2025-01): loaded as NULL, and stg_trips
-# turns that NULL into 0 because the fee did not exist yet.
-LATE_COLUMNS = {"cbd_congestion_fee": "DOUBLE"}
+# turns that NULL into 0 because the fee did not exist yet. Any other missing column is an error.
+LATE_COLUMNS = {"cbd_congestion_fee"}
 LAT, LON = 40.7829, -73.9654  # Central Park, NYC's reference weather station
 WEATHER_VARS = ["temperature_2m", "precipitation", "rain", "snowfall", "wind_speed_10m", "weather_code"]
 
@@ -73,6 +80,19 @@ def latest_published() -> date:
             month = add_months(month, -1)
 
 
+def published_latest(url: str = PAGES_URL) -> date | None:
+    """Newest month the live site was built with (its data/latest.json); None if unreachable."""
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/data/latest.json", timeout=30) as resp:
+            return date.fromisoformat(json.load(resp)["latest_month"] + "-01")
+    except Exception:  # not published yet, offline, or malformed: treat as "nothing published"
+        return None
+
+
+def should_build(published: date | None, tlc: date) -> bool:
+    return published is None or published < tlc
+
+
 def db_path(target: str) -> Path:
     return ROOT / "data" / ("ci.duckdb" if target == "ci" else "warehouse.duckdb")
 
@@ -86,7 +106,10 @@ def load_month(path: Path, month: date, fixture: bool) -> tuple[int, int]:
         # Read the file's own footer first: a missing month fails here, before anything changes.
         expected = con.execute(f"select sum(num_rows) from parquet_file_metadata('{src}')").fetchone()[0]
         present = {name for (name,) in con.execute(f"select name from parquet_schema('{src}')").fetchall()}
-        cols = ", ".join(c if c in present else f"cast(null as {LATE_COLUMNS[c]}) as {c}" for c in TRIP_COLUMNS)
+        missing = set(TRIP_SCHEMA) - present - LATE_COLUMNS
+        if missing:
+            raise RuntimeError(f"{month:%Y-%m}: TLC file lacks expected columns {sorted(missing)}")
+        cols = ", ".join(f"cast({c if c in present else 'null'} as {t}) as {c}" for c, t in TRIP_SCHEMA.items())
         con.execute("create schema if not exists bronze")
         con.execute(f"create or replace table bronze.fhvhv_raw as select {cols} from read_parquet('{src}')")
         loaded, strays = con.execute(f"""
@@ -169,7 +192,18 @@ def main(argv=None) -> int:
     parser.add_argument("--stage-only", metavar="YYYY-MM", help="load weather + this one month, run no dbt")
     parser.add_argument("--from", dest="first", metavar="YYYY-MM", help="first month (default 2022-01)")
     parser.add_argument("--to", dest="last", metavar="YYYY-MM", help="last month (default: newest on TLC)")
+    parser.add_argument("--check", action="store_true",
+                        help="only decide whether a build is needed; writes build=true|false to $GITHUB_OUTPUT")
     args = parser.parse_args(argv)
+
+    if args.check:
+        published, tlc = published_latest(), latest_published()
+        decision = should_build(published, tlc)
+        print(f"published {published or 'nothing'} | TLC newest {tlc:%Y-%m} | build={str(decision).lower()}")
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+                out.write(f"build={str(decision).lower()}\n")
+        return 0
 
     path = db_path(args.target)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -199,9 +233,11 @@ def main(argv=None) -> int:
     for month in months:
         started = time.monotonic()
         trips, strays = load_month(path, month, args.fixture)
+        loaded = time.monotonic()
         dbt_build(month, args.target)
-        print(f"{month:%Y-%m}: {trips:,} trips ({strays:,} strays excluded) in {time.monotonic() - started:.0f} s",
-              flush=True)
+        done = time.monotonic()
+        print(f"{month:%Y-%m}: {trips:,} trips ({strays:,} strays excluded) in {done - started:.0f} s "
+              f"(load {loaded - started:.0f} s, dbt {done - loaded:.0f} s)", flush=True)
     files = export_gold(path, EXPORT_DIR, months[-1])
     print(f"exported {len(files)} files to {EXPORT_DIR.relative_to(ROOT)}")
     return 0
