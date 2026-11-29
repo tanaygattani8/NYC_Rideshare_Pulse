@@ -1,13 +1,13 @@
 name: nyc_rideshare_pulse
 version: "1.0.0"
-profile: nyc_rideshare_pulse   # matches the entry in ~/.dbt/profiles.yml
+profile: nyc_rideshare_pulse   # dbt/profiles.yml (DuckDB, no credentials)
 
 model-paths: ["models"]
 seed-paths: ["seeds"]
 test-paths: ["tests"]
 macro-paths: ["macros"]
 
-# Each folder lands in its own BigQuery dataset (see macros/generate_schema_name.sql).
+# Each folder lands in its own schema of the DuckDB file (see macros/generate_schema_name.sql).
 models:
   nyc_rideshare_pulse:
     silver:

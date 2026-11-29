@@ -3,11 +3,13 @@ version: 2
 sources:
   - name: bronze
     schema: bronze
-    description: Raw TLC data loaded by `bq load`, outside dbt. dbt reads it but never creates it.
+    description: Raw inputs, created by pipeline/build.py inside the run's DuckDB file. dbt reads them but never creates them.
     tables:
       - name: fhvhv_raw
-        description: NYC TLC High-Volume FHV trip records (Uber/Lyft), one row per trip, landed as-is.
+        description: >
+          One month of NYC TLC High-Volume FHV trip records (Uber/Lyft), loaded as-is from TLC's
+          published parquet file (or the CI fixture). Replaced for every month the run processes.
       - name: weather_hourly
         description: >
           Hourly weather at Central Park from the Open-Meteo archive (CC BY 4.0), loaded by
-          pipeline/load_weather.py. Times are UTC; dim_weather converts them to NYC wall-clock.
+          pipeline/build.py. Times are UTC; dim_weather converts them to NYC wall-clock.

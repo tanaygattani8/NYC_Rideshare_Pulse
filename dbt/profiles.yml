@@ -1,21 +1,16 @@
-# dbt connection settings. Safe to commit: there are no secrets here. `oauth` uses whatever
-# Google credential is active: your `gcloud auth application-default login` locally, or
-# workload identity inside GitHub Actions. To run this project in your own GCP project,
-# set the GCP_PROJECT environment variable.
 nyc_rideshare_pulse:
   target: prod
   outputs:
-    prod: &prod
-      type: bigquery
-      method: oauth
-      project: "{{ env_var('GCP_PROJECT', 'nyc-rideshare-pulse') }}"
-      dataset: silver            # fallback only; each folder sets its own dataset
-      location: US
+    # A local DuckDB file, rebuilt from scratch by every pipeline run (pipeline/build.py).
+    # No server, no account, no credentials. Paths are relative to dbt/, where dbt runs.
+    prod:
+      type: duckdb
+      path: ../data/warehouse.duckdb
+      extensions: [icu]   # time zones: dim_weather converts UTC to NYC wall-clock
       threads: 4
-      priority: interactive
-      job_execution_timeout_seconds: 300
-      job_retries: 1
-      maximum_bytes_billed: 5000000000   # per query; one month of fct_trips scans ~3.6 GB
+    # CI and tests: same models over the small committed fixture, in its own file.
     ci:
-      <<: *prod                  # same settings, but generate_schema_name writes to ci_* datasets
-      maximum_bytes_billed: 1000000000
+      type: duckdb
+      path: ../data/ci.duckdb
+      extensions: [icu]
+      threads: 4
