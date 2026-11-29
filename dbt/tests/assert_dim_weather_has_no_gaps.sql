@@ -8,8 +8,8 @@ with bounds as (
 ),
 
 expected as (
-    select distinct datetime(ts, 'America/New_York') as weather_hour
-    from bounds, unnest(generate_timestamp_array(lo, hi, interval 1 hour)) as ts
+    select distinct timezone('America/New_York', ts) as weather_hour
+    from bounds, generate_series(lo, hi, interval 1 hour) as t(ts)
 )
 
 select e.weather_hour

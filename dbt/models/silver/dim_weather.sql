@@ -1,7 +1,7 @@
 -- One row per NYC wall-clock hour. Grain: hour.
--- Join to trips with: datetime_trunc(picked_up_at, hour) = weather_hour
+-- Join to trips with: date_trunc('hour', picked_up_at) = weather_hour
 select
-    datetime(hour_utc, 'America/New_York')  as weather_hour,  -- real DST rules, matches fct_trips
+    timezone('America/New_York', hour_utc) as weather_hour,  -- real DST rules; NYC wall-clock like trips
     temperature_2m                          as temperature_c,
     precipitation                           as precipitation_mm,
     rain                                    as rain_mm,

@@ -1,7 +1,6 @@
--- Cleaned, typed trips straight from bronze. A view: it stores nothing and costs nothing
--- until queried. All trip-level cleaning lives here, once.
---   gold builds every month from this view (bronze holds exactly the month being processed);
---   fct_trips materializes only the newest 6 months of it.
+-- Cleaned, typed trips straight from bronze. A view: it stores nothing. All trip-level
+-- cleaning lives here, once. Gold builds every month from it (bronze holds exactly the month
+-- being processed). There is no stored trip-level table: TLC's own files are the archive.
 {{ config(materialized='view') }}
 
 with source as (
@@ -9,12 +8,12 @@ with source as (
 )
 
 select
-    -- No trip ID exists in TLC data. These 9 columns were verified collision-free on
-    -- 22M rows; TO_JSON_STRING keeps nulls from collapsing the key (CONCAT would return NULL).
-    farm_fingerprint(to_json_string(struct(
+    -- No trip ID exists in TLC data. A 64-bit hash of 9 identifying columns (verified
+    -- collision-free on 22M rows in the BigQuery era); hash() also accepts NULLs.
+    hash(
         hvfhs_license_num, dispatching_base_num, request_datetime, pickup_datetime,
         dropoff_datetime, PULocationID, DOLocationID, trip_miles, base_passenger_fare
-    )))                                                   as trip_id,
+    )                                                     as trip_id,
 
     case hvfhs_license_num
         when 'HV0003' then 'Uber'
@@ -23,20 +22,20 @@ select
         when 'HV0004' then 'Via'
     end                                                   as provider,
 
-    -- TLC timestamps are NYC wall-clock time with no zone. DATETIME states that honestly;
-    -- TIMESTAMP would claim UTC and let downstream tools "helpfully" shift it by 4-5 hours.
-    date(pickup_datetime)                                 as pickup_date,
-    datetime(request_datetime)                            as requested_at,
-    datetime(on_scene_datetime)                           as on_scene_at,
-    datetime(pickup_datetime)                             as picked_up_at,
-    datetime(dropoff_datetime)                            as dropped_off_at,
+    -- TLC timestamps are NYC wall-clock time with no zone. A plain TIMESTAMP (no time zone)
+    -- states that honestly; TIMESTAMPTZ would claim UTC and invite a 4-5 hour shift.
+    cast(pickup_datetime as date)                         as pickup_date,
+    cast(request_datetime as timestamp)                   as requested_at,
+    cast(on_scene_datetime as timestamp)                  as on_scene_at,
+    cast(pickup_datetime as timestamp)                    as picked_up_at,
+    cast(dropoff_datetime as timestamp)                   as dropped_off_at,
 
     PULocationID                                          as pickup_zone_id,
     DOLocationID                                          as dropoff_zone_id,
 
     trip_miles,
     trip_time                                             as trip_seconds,
-    timestamp_diff(pickup_datetime, request_datetime, second) as wait_seconds,
+    date_diff('second', request_datetime, pickup_datetime) as wait_seconds,
 
     base_passenger_fare,
     tolls,
