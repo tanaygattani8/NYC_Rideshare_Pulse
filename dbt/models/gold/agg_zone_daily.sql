@@ -3,13 +3,12 @@
   with zone attributes denormalized so the dashboard never joins. Additive measures only.
   Fare and wait measures belong to the pickup side.
   Dropoffs are filed under the trip's PICKUP date: a trip ending after midnight on a month's
-  last day must stay in that month's partition, or monthly totals would not reconcile.
+  last day must stay in that month, or monthly totals would not reconcile.
 #}
 {{ config(
     materialized='incremental',
-    incremental_strategy='insert_overwrite',
-    partition_by={'field': 'pickup_date', 'data_type': 'date', 'granularity': 'month', 'copy_partitions': true},
-    cluster_by=['zone_id', 'provider'],
+    incremental_strategy='delete+insert',
+    unique_key='month_start',
     on_schema_change='fail'
 ) }}
 
@@ -24,10 +23,10 @@ pickups as (
         pickup_zone_id                                            as zone_id,
         provider,
         count(*)                                                  as pickups,
-        countif(has_valid_fare)                                   as fare_trips,
+        count_if(has_valid_fare)                                   as fare_trips,
         sum(if(has_valid_fare, base_passenger_fare, 0))           as gross_fare,
         sum(if(has_valid_fare, driver_pay, 0))                    as driver_pay,
-        countif(wait_seconds between 0 and 3600)                  as wait_trips,
+        count_if(wait_seconds between 0 and 3600)                  as wait_trips,
         sum(if(wait_seconds between 0 and 3600, wait_seconds, 0)) as wait_seconds
     from trips
     group by 1, 2, 3
@@ -57,6 +56,7 @@ zone_daily as (
 )
 
 select
+    cast(date_trunc('month', zd.pickup_date) as date) as month_start,  -- the key each run replaces
     zd.pickup_date,
     zd.zone_id,
     z.zone_name,
@@ -65,6 +65,6 @@ select
     z.service_zone,
     z.is_known_zone,
     zd.provider,
-    zd.* except (pickup_date, zone_id, provider)
+    zd.* exclude (pickup_date, zone_id, provider)
 from zone_daily as zd
 left join {{ ref('dim_zone') }} as z on z.zone_id = zd.zone_id

@@ -9,6 +9,6 @@ select
     hour_of_day,
     sum(trips)                                                as trips,
     count(distinct pickup_hour)                               as hours_observed,
-    safe_divide(sum(trips), count(distinct pickup_hour))      as avg_trips_per_hour
+    sum(trips) / nullif(count(distinct pickup_hour), 0)       as avg_trips_per_hour
 from {{ ref('agg_hourly_demand') }}
 group by month_start, day_of_week, hour_of_day

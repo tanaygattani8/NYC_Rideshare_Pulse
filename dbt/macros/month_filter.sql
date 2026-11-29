@@ -8,8 +8,8 @@
 {% macro month_filter(date_column) -%}
     {%- set month = var('month', none) -%}
     {%- if month -%}
-    where {{ date_column }} >= date('{{ month }}')
-      and {{ date_column }} <  date_add(date('{{ month }}'), interval 1 month)
+    where {{ date_column }} >= date '{{ month }}'
+      and {{ date_column }} <  date '{{ month }}' + interval 1 month
     {%- elif is_incremental() -%}
     where false
     {%- endif -%}

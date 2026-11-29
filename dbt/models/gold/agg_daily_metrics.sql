@@ -28,7 +28,7 @@ with daily as (
 
 weather as (
     select
-        date(weather_hour)      as weather_date,
+        cast(weather_hour as date) as weather_date,
         avg(temperature_c)      as avg_temperature_c,
         sum(precipitation_mm)   as precipitation_mm,
         sum(snowfall_cm)        as snowfall_cm
@@ -38,9 +38,9 @@ weather as (
 
 select
     daily.*,
-    safe_divide(gross_fare, fare_trips)          as avg_fare,
-    1 - safe_divide(driver_pay, gross_fare)      as take_rate,
-    safe_divide(wait_seconds, wait_trips) / 60   as avg_wait_minutes,
+    gross_fare / nullif(fare_trips, 0)          as avg_fare,
+    1 - driver_pay / nullif(gross_fare, 0)      as take_rate,
+    wait_seconds / nullif(wait_trips, 0) / 60   as avg_wait_minutes,
     weather.avg_temperature_c,
     weather.precipitation_mm,
     weather.snowfall_cm

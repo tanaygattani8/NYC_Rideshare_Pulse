@@ -7,7 +7,7 @@ with keys as (
     union distinct
     select month_start, provider from {{ ref('agg_trip_distributions') }}
     union distinct
-    select date_trunc(pickup_date, month), provider from {{ ref('agg_zone_daily') }}
+    select cast(date_trunc('month', pickup_date) as date), provider from {{ ref('agg_zone_daily') }}
     union distinct
     select month_start, provider from {{ ref('agg_borough_flows') }}
 ),
@@ -26,7 +26,7 @@ dist as (
 ),
 
 zones as (
-    select date_trunc(pickup_date, month) as month_start, provider,
+    select cast(date_trunc('month', pickup_date) as date) as month_start, provider,
            sum(pickups) as pickups, sum(dropoffs) as dropoffs
     from {{ ref('agg_zone_daily') }} group by 1, 2
 ),

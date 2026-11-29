@@ -13,7 +13,10 @@ Usage (repo root):
 """
 import argparse
 import json
+import os
+import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -24,6 +27,12 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_DIR = ROOT / "dbt" / "fixtures"
+EXPORT_DIR = ROOT / "dashboard" / "data"
+# dbt is installed next to the Python running this script (venv Scripts/ on Windows, bin/ on Linux).
+DBT = Path(sys.executable).with_name("dbt.exe" if os.name == "nt" else "dbt")
+DIMENSIONS = ["taxi_zone_lookup", "dim_zone", "dim_date", "dim_weather"]
+GOLD = ["agg_hourly_demand", "agg_zone_daily", "agg_trip_distributions", "agg_borough_flows",
+        "agg_daily_metrics", "agg_take_rate_monthly", "agg_demand_profile"]
 START = date(2022, 1, 1)
 URL = "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_{:%Y-%m}.parquet"
 FIXTURE_MONTHS = [date(2024, 12, 1), date(2025, 1, 1)]
@@ -121,15 +130,52 @@ def load_weather(path: Path, start: date, end: date, fixture: bool) -> int:
         con.close()
 
 
+def dbt(target: str, *args: str) -> None:
+    result = subprocess.run([str(DBT), "--no-use-colors", *args, "--target", target],
+                            cwd=ROOT / "dbt", capture_output=True, text=True, encoding="utf-8",
+                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    if result.returncode != 0:
+        print(result.stdout[-4000:])
+        raise RuntimeError(f"dbt {' '.join(args[:3])} failed")
+
+
+def dbt_build(month: date, target: str) -> None:
+    """Gold for one month (replacing that month), then every test that touches it."""
+    dbt(target, "build", "--select", "stg_trips+", "--vars", json.dumps({"month": f"{month}"}))
+
+
+def export_gold(path: Path, out_dir: Path, latest: date) -> list[Path]:
+    """Gold tables and views -> parquet for the dashboard, plus latest.json for the daily check."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(path), read_only=True)
+    try:
+        files = []
+        for name in GOLD:
+            out = out_dir / f"{name}.parquet"
+            con.execute(f"copy (select * from gold.{name}) to '{out.as_posix()}' (format parquet)")
+            files.append(out)
+    finally:
+        con.close()
+    meta = out_dir / "latest.json"
+    meta.write_text(json.dumps({"latest_month": f"{latest:%Y-%m}",
+                                "built_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}))
+    return files + [meta]
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fixture", action="store_true", help="use the offline CI fixture instead of TLC")
     parser.add_argument("--target", choices=["prod", "ci"], default="prod")
     parser.add_argument("--stage-only", metavar="YYYY-MM", help="load weather + this one month, run no dbt")
+    parser.add_argument("--from", dest="first", metavar="YYYY-MM", help="first month (default 2022-01)")
+    parser.add_argument("--to", dest="last", metavar="YYYY-MM", help="last month (default: newest on TLC)")
     args = parser.parse_args(argv)
 
     path = db_path(args.target)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if not args.stage_only:  # a full run starts from nothing: no state survives between runs
+        for leftover in (path, path.with_name(path.name + ".wal")):
+            leftover.unlink(missing_ok=True)
     yesterday = datetime.now(timezone.utc).date() - timedelta(days=1)
     hours = load_weather(path, START, yesterday, args.fixture)
     print(f"weather: {hours:,} hours")
@@ -138,7 +184,27 @@ def main(argv=None) -> int:
         trips, strays = load_month(path, month, args.fixture)
         print(f"{month:%Y-%m}: {trips:,} trips staged ({strays:,} strays)")
         return 0
-    sys.exit("the full month loop arrives with gold (plan Task 4)")
+    if args.fixture:
+        months = FIXTURE_MONTHS
+    else:
+        first = date.fromisoformat(f"{args.first}-01") if args.first else START
+        last = date.fromisoformat(f"{args.last}-01") if args.last else latest_published()
+        months = []
+        while first <= last:
+            months.append(first)
+            first = add_months(first, 1)
+
+    # cautious: only tests wholly about the dimensions (stg_trips tests need a loaded month)
+    dbt(args.target, "build", "--select", *DIMENSIONS, "--indirect-selection", "cautious")
+    for month in months:
+        started = time.monotonic()
+        trips, strays = load_month(path, month, args.fixture)
+        dbt_build(month, args.target)
+        print(f"{month:%Y-%m}: {trips:,} trips ({strays:,} strays excluded) in {time.monotonic() - started:.0f} s",
+              flush=True)
+    files = export_gold(path, EXPORT_DIR, months[-1])
+    print(f"exported {len(files)} files to {EXPORT_DIR.relative_to(ROOT)}")
+    return 0
 
 
 if __name__ == "__main__":

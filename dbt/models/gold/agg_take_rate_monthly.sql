@@ -11,6 +11,6 @@ select
     sum(gross_fare)                                   as gross_fare,
     sum(driver_pay)                                   as driver_pay,
     sum(gross_fare) - sum(driver_pay)                 as platform_revenue,
-    1 - safe_divide(sum(driver_pay), sum(gross_fare)) as take_rate
+    1 - sum(driver_pay) / nullif(sum(gross_fare), 0) as take_rate
 from {{ ref('agg_hourly_demand') }}
 group by month_start, provider

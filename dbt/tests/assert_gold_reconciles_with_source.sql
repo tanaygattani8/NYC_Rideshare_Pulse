@@ -5,19 +5,20 @@
 -- they would otherwise be silently filtered out of gold. Returns mismatches (fails).
 with source as (
     select
-        date_trunc(pickup_date, month)                  as month,
+        cast(date_trunc('month', pickup_date) as date)                  as month,
         count(*)                                        as trips,
         sum(if(has_valid_fare, base_passenger_fare, 0)) as gross_fare
     from {{ ref('stg_trips') }}
+    {{ month_filter('pickup_date') }}  -- the run's month only: strays are reported by build.py
     group by 1
 ),
 
 gold as (
-    select 'agg_hourly_demand' as model, date_trunc(pickup_date, month) as month,
+    select 'agg_hourly_demand' as model, cast(date_trunc('month', pickup_date) as date) as month,
            sum(trips) as trips, sum(gross_fare) as gross_fare
     from {{ ref('agg_hourly_demand') }} group by 1, 2
     union all
-    select 'agg_zone_daily', date_trunc(pickup_date, month), sum(pickups), sum(gross_fare)
+    select 'agg_zone_daily', cast(date_trunc('month', pickup_date) as date), sum(pickups), sum(gross_fare)
     from {{ ref('agg_zone_daily') }} group by 1, 2
 )
 
