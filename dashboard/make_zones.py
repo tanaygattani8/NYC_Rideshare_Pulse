@@ -3,6 +3,8 @@
 Re-run from the repo root only if TLC redraws its zones (unchanged since 2017):
     .venv/Scripts/python.exe dashboard/make_zones.py
 Shapes are simplified to ~20 m: invisible at city scale, and the file stays small.
+The pipeline never runs this; zones.geojson is committed. Re-running needs a Google Cloud
+project with BigQuery and `pip install google-cloud-bigquery` (not in requirements.txt).
 
 TLC's shapefile (and so this table) labels every Corona shape 56 and every Governor's/Ellis/
 Liberty Island shape 103, although the zone list also has 57, 104 and 105 with those names.

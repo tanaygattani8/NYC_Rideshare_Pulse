@@ -23,7 +23,7 @@ t = query(f"""
 ::: {.card}
 ### Real Uber and Lyft trips in New York City, rebuilt every month
 
-Every High-Volume For-Hire trip that NYC's Taxi & Limousine Commission publishes, loaded into a free BigQuery warehouse, modeled with dbt, and charted here. Nothing is sampled or synthetic.
+Every High-Volume For-Hire trip that NYC's Taxi & Limousine Commission publishes, rebuilt from TLC's own files with DuckDB, modeled with dbt, and charted here. Nothing is sampled or synthetic.
 :::
 
 ## Row {height=18%}
