@@ -31,6 +31,10 @@ EXPORT_DIR = ROOT / "dashboard" / "data"
 # dbt is installed next to the Python running this script (venv Scripts/ on Windows, bin/ on Linux).
 DBT = Path(sys.executable).with_name("dbt.exe" if os.name == "nt" else "dbt")
 DIMENSIONS = ["taxi_zone_lookup", "dim_zone", "dim_date", "dim_weather"]
+# Built once, before any month is loaded. buildable: tests whose parents are selected or are
+# upstream of them, so the weather-gap test (reads the weather source) runs here, while the
+# stg_trips tests (they need a loaded month) wait for the month loop. cautious would skip both.
+DIMENSION_BUILD = ["build", "--select", *DIMENSIONS, "--indirect-selection", "buildable"]
 GOLD = ["agg_hourly_demand", "agg_zone_daily", "agg_trip_distributions", "agg_borough_flows",
         "agg_daily_metrics", "agg_take_rate_monthly", "agg_demand_profile"]
 START = date(2022, 1, 1)
@@ -70,14 +74,21 @@ def month_source(month: date, fixture: bool) -> str:
 
 
 def latest_published() -> date:
-    """Newest month TLC has published (it answers 403 for months it hasn't)."""
+    """Newest month TLC has published (it answers 403 for months it hasn't).
+
+    Only 403/404 mean "not published"; any other error is raised, so a flaky moment at TLC
+    stops the run instead of publishing a site one month short.
+    """
     month = date.today().replace(day=1)
-    while True:
+    while month >= START:
         try:
             urllib.request.urlopen(urllib.request.Request(URL.format(month), method="HEAD"), timeout=30)
             return month
-        except urllib.error.HTTPError:
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 404):
+                raise
             month = add_months(month, -1)
+    raise RuntimeError(f"TLC has no month published since {START:%Y-%m}: is {URL} still right?")
 
 
 def published_latest(url: str = PAGES_URL) -> date | None:
@@ -228,8 +239,7 @@ def main(argv=None) -> int:
             months.append(first)
             first = add_months(first, 1)
 
-    # cautious: only tests wholly about the dimensions (stg_trips tests need a loaded month)
-    dbt(args.target, "build", "--select", *DIMENSIONS, "--indirect-selection", "cautious")
+    dbt(args.target, *DIMENSION_BUILD)
     for month in months:
         started = time.monotonic()
         trips, strays = load_month(path, month, args.fixture)

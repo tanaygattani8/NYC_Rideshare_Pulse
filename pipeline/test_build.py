@@ -2,13 +2,17 @@
 
 Run from the repo root:  .venv/Scripts/python.exe pipeline/test_build.py
 """
+import subprocess
 import tempfile
+import urllib.error
+import urllib.request
 from datetime import date
 from pathlib import Path
 
 import duckdb
 
-from build import TRIP_SCHEMA, add_months, load_month, load_weather, month_source, published_latest, should_build
+from build import (DBT, DIMENSION_BUILD, ROOT, TRIP_SCHEMA, add_months, latest_published, load_month,
+                   load_weather, month_source, published_latest, should_build)
 
 
 def test_add_months():
@@ -60,6 +64,49 @@ def test_load_weather_fixture(db):
 def test_published_latest_unreachable_is_none():
     # First run / site not up yet: no answer is "nothing published", never a crash.
     assert published_latest("https://example.invalid/") is None
+
+
+def test_latest_published_steps_back_only_on_not_published():
+    # TLC answers 403 for unpublished months. Any other error (a 500, a timeout) must stop the
+    # run, not quietly make it publish a month fewer; and an all-403 answer must not loop forever.
+    newest = add_months(date.today().replace(day=1), -2)
+
+    def tlc(code_for_other_months):
+        def urlopen(req, timeout=None):
+            if f"{newest:%Y-%m}" in req.full_url:
+                return None
+            raise urllib.error.HTTPError(req.full_url, code_for_other_months, "", {}, None)
+        return urlopen
+
+    real = urllib.request.urlopen
+    try:
+        urllib.request.urlopen = tlc(403)
+        assert latest_published() == newest
+        urllib.request.urlopen = tlc(500)
+        try:
+            latest_published()
+            raise AssertionError("a 500 was read as 'not published'")
+        except urllib.error.HTTPError as e:
+            assert e.code == 500
+        urllib.request.urlopen = lambda req, timeout=None: tlc(403)(
+            urllib.request.Request("https://x/never"), timeout)
+        try:
+            latest_published()
+            raise AssertionError("all-403 should stop")
+        except RuntimeError:
+            pass
+    finally:
+        urllib.request.urlopen = real
+
+
+def test_dimension_build_runs_weather_gap_test():
+    # The dimensions are built before any month is loaded: their own tests must run (the DST
+    # weather-gap test included), the stg_trips tests must wait for a month.
+    out = subprocess.run([str(DBT), "--no-use-colors", "ls", *DIMENSION_BUILD[1:], "--resource-type", "test",
+                          "--target", "ci"], cwd=ROOT / "dbt", capture_output=True, text=True, encoding="utf-8")
+    assert out.returncode == 0, out.stdout[-2000:]
+    assert "assert_dim_weather_has_no_gaps" in out.stdout, out.stdout[-2000:]
+    assert "stg_trips" not in out.stdout, out.stdout[-2000:]
 
 
 def test_should_build():
