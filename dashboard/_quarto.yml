@@ -2,6 +2,8 @@ project:
   type: website
   output-dir: _site
   pre-render: _freshness.py   # writes _variables.yml (data_through, built) for the footer
+  resources:
+    - data/*   # the gold parquet files and latest.json, published for download
 
 website:
   title: "NYC Rideshare Pulse"

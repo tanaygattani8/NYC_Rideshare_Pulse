@@ -50,7 +50,7 @@ kpi_strip([
 :::
 
 ::: {.card title="How it's built"}
-NYC TLC monthly files → **BigQuery** (bronze → silver star schema → gold marts) → **dbt** tests → **Quarto** static site → **GitHub Pages**, refreshed by **GitHub Actions**. Runs on free tiers: $0.
+NYC TLC monthly files → **DuckDB** + **dbt** (bronze → silver star schema → gold marts, tested every month) → **Quarto** static site → **GitHub Pages**, rebuilt from scratch by **GitHub Actions** whenever TLC publishes a month. No servers, no accounts: $0.
 
-[Source code on GitHub](https://github.com/tanaygattani8/NYC_Rideshare_Pulse)
+[Source code on GitHub](https://github.com/tanaygattani8/NYC_Rideshare_Pulse) · Download the data (parquet): [hourly demand](data/agg_hourly_demand.parquet), [zones by day](data/agg_zone_daily.parquet), [airport and borough flows](data/agg_borough_flows.parquet), [fare and wait distributions](data/agg_trip_distributions.parquet)
 :::

@@ -21,7 +21,7 @@ zones = json.loads(Path("zones.geojson").read_text())
 z = query(f"""
     select map_zone_id as zone_id, any_value(zone_name) as zone_name, any_value(borough) as borough,
            sum(pickups) as pickups, sum(dropoffs) as dropoffs,
-           safe_divide(sum(gross_fare), sum(fare_trips)) as avg_fare
+           (sum(gross_fare)) / nullif(sum(fare_trips), 0) as avg_fare
     from (
         select *, case zone_id when 57 then 56 when 104 then 103 when 105 then 103 else zone_id end as map_zone_id
         from agg_zone_daily
@@ -91,7 +91,7 @@ tidy(go.Figure([top10(side) for side in SIDES])
 #| title: "Airport trips: where they come from and go to"
 f = query(f"""
     select from_area, to_area, sum(trips) as trips,
-           safe_divide(sum(gross_fare), sum(fare_trips)) as avg_fare
+           (sum(gross_fare)) / nullif(sum(fare_trips), 0) as avg_fare
     from agg_borough_flows
     where {last_12_months(latest)}
       and (from_area like '%Airport' or to_area like '%Airport')

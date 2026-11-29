@@ -62,10 +62,8 @@ tidy(px.line(prof, x="hour_of_day", y="trips_per_hour", color="day_type",
 #| title: "Rain effect: trips per hour when it's wet vs dry, at the same hour"
 rain = query(f"""
     select hour_of_day,
-           safe_divide(sum(if(is_precipitating, trips, 0)),
-                       count(distinct if(is_precipitating, pickup_hour, null)))     as wet,
-           safe_divide(sum(if(not is_precipitating, trips, 0)),
-                       count(distinct if(not is_precipitating, pickup_hour, null))) as dry
+           (sum(if(is_precipitating, trips, 0))) / nullif(count(distinct if(is_precipitating, pickup_hour, null)), 0)     as wet,
+           (sum(if(not is_precipitating, trips, 0))) / nullif(count(distinct if(not is_precipitating, pickup_hour, null)), 0) as dry
     from agg_hourly_demand
     where {window} and is_precipitating is not null
     group by 1

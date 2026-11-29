@@ -29,7 +29,7 @@ TOLL_START = "2025-01-05"   # NYC congestion pricing began 5 January 2025
 ```{python}
 #| title: "Average wait by hour of day, last 12 months"
 w = query(f"""
-    select hour_of_day, provider, safe_divide(sum(wait_seconds), sum(wait_trips)) / 60 as wait_min
+    select hour_of_day, provider, (sum(wait_seconds)) / nullif(sum(wait_trips), 0) / 60 as wait_min
     from agg_hourly_demand
     where {window} and provider in ('Uber', 'Lyft')
     group by 1, 2
@@ -70,7 +70,7 @@ tidy(fig.update_yaxes(tickformat=".0%").update_xaxes(ticksuffix=" min", dtick=5)
 ```{python}
 #| title: "Share of trips shared with another rider"
 s = query("""
-    select month_start, safe_divide(sum(shared_trips), sum(trips)) as shared_share
+    select month_start, (sum(shared_trips)) / nullif(sum(trips), 0) as shared_share
     from agg_hourly_demand
     group by 1
     order by 1
@@ -90,7 +90,7 @@ fees = query("""
     order by 1
 """)
 man = query("""
-    select date_trunc(pickup_date, month) as month_start, sum(pickups) as pickups
+    select date_trunc('month', pickup_date) as month_start, sum(pickups) as pickups
     from agg_zone_daily
     where borough = 'Manhattan' and pickup_date >= '2024-07-01'
     group by 1
