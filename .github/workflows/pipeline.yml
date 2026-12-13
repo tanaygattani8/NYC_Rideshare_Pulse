@@ -6,9 +6,10 @@ name: pipeline
 
 on:
   workflow_dispatch:
-  # Switched on once the repo is public and the site is live (plan Task 9):
-  # schedule:
-  #   - cron: "0 9 * * *"   # daily; TLC publishes roughly monthly, so most days this is a 1-minute check
+  # GitHub switches this off after 60 days without repo activity; Actions tab > pipeline >
+  # Enable workflow turns it back on.
+  schedule:
+    - cron: "0 9 * * *"   # 09:00 UTC daily; TLC publishes roughly monthly, so most days this is a 1-minute check
 
 concurrency:
   group: pipeline
