@@ -30,3 +30,6 @@ html.hidden { display: block !important; visibility: hidden !important; }
 .kpi-label { font-size: .78rem; color: #52514e; text-transform: uppercase; letter-spacing: .04em; }
 .kpi-value { font-size: 1.9rem; font-weight: 700; line-height: 1.2; }
 .kpi-note { font-size: .85rem; color: #52514e; }
+
+// cover table: never break a page name mid-word ("Geograph-y")
+.card td a { white-space: nowrap; }

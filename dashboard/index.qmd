@@ -1,6 +1,7 @@
 ---
 title: "NYC Rideshare Pulse"
 format: dashboard
+scrolling: true   # fixed-height rows: short windows scroll instead of overlapping the numbers
 ---
 
 ```{python}
@@ -18,7 +19,7 @@ t = query(f"""
 """).iloc[0]
 ```
 
-## Row {height=22%}
+## Row {height=150px}
 
 ::: {.card}
 ### Real Uber and Lyft trips in New York City, rebuilt every month
@@ -26,7 +27,7 @@ t = query(f"""
 Every High-Volume For-Hire trip that NYC's Taxi & Limousine Commission publishes, rebuilt from TLC's own files with DuckDB, modeled with dbt, and charted here. Nothing is sampled or synthetic.
 :::
 
-## Row {height=18%}
+## Row {height=150px}
 
 ```{python}
 kpi_strip([
@@ -37,7 +38,7 @@ kpi_strip([
 ])
 ```
 
-## Row
+## Row {height=420px}
 
 ::: {.card title="Explore"}
 | Page | The question it answers |
