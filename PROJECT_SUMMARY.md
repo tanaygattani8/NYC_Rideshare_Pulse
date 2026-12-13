@@ -29,7 +29,7 @@ The goal is to demonstrate real analytics-engineering skill (warehouse modeling,
 | Area | Choice | Why |
 |---|---|---|
 | Data source | **NYC TLC High-Volume FHV trip records** (real Uber/Lyft trips, monthly parquet) | Free, openly licensed, real fares/tips/tolls/**driver pay**, real timestamps and official zones. Insights and ML are true, not fabricated |
-| Warehouse | **DuckDB** (in-process, open source), reading TLC's parquet files straight from their website | No server, no account, no bill, nothing that expires. Each run rebuilds every month from scratch in GitHub Actions; one month of ~20M trips loads in about a minute |
+| Warehouse | **DuckDB** (in-process, open source), loading TLC's parquet files one month at a time | No server, no account, no bill, nothing that expires. Each run rebuilds every month from scratch in GitHub Actions; one month of ~20M trips loads in about a minute |
 | Transformation | dbt Core (open source, not dbt Cloud) | Free, industry-standard, gives bronze → silver → gold structure with tests and docs |
 | Data architecture | Medallion (bronze/raw → silver/cleaned+enriched → gold/business-level) | Standard, recognizable, demonstrates real modeling discipline |
 | Data enrichment | Open-Meteo (free historical weather API) joined into silver by hour; **official TLC taxi-zone shapefile** for real geography | Weather effects on demand/fares are real because they join onto real timestamps and real places |

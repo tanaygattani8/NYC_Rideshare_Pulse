@@ -2,7 +2,7 @@
 
 Nothing survives between runs: each run starts from an empty local DuckDB file and recomputes
 every month from 2022-01 to the newest month TLC has published. Per month:
-  1. load that month's trips straight from TLC's URL into bronze.fhvhv_raw (no download step)
+  1. download TLC's file, load it into bronze.fhvhv_raw, delete it
   2. dbt build for that month: stg_trips view -> gold tables, then their tests (a failure stops the run)
 Then export gold to parquet for the dashboard.
 
@@ -38,9 +38,6 @@ DIMENSION_BUILD = ["build", "--select", *DIMENSIONS, "--indirect-selection", "bu
 GOLD = ["agg_hourly_demand", "agg_zone_daily", "agg_trip_distributions", "agg_borough_flows",
         "agg_daily_metrics", "agg_take_rate_monthly", "agg_demand_profile"]
 START = date(2022, 1, 1)
-# A full run makes hundreds of requests to TLC, and DuckDB's defaults give up on one within
-# seconds. Wait 1, 2, 4 ... 32 s instead: each request can ride out about a minute of trouble.
-HTTP_RETRY = {"http_retries": 6, "http_retry_wait_ms": 1000, "http_retry_backoff": 2}
 URL = "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_{:%Y-%m}.parquet"
 PAGES_URL = "https://tanaygattani8.github.io/NYC_Rideshare_Pulse/"  # the live site (GitHub Pages)
 FIXTURE_MONTHS = [date(2024, 12, 1), date(2025, 1, 1)]
@@ -115,11 +112,16 @@ def load_month(path: Path, month: date, fixture: bool) -> tuple[int, int]:
     """Replace bronze.fhvhv_raw with one month of trips. Returns (trips in the month, strays):
     strays are trips the file dates outside its own month; gold leaves them out."""
     src = month_source(month, fixture)
+    download = None if fixture else path.parent / "tlc_month.parquet"
+    if download:
+        # One plain download per file. DuckDB can read the URL itself, but its many partial reads
+        # get a GitHub runner cut off (403) after ~31 months. curl checks the download is complete
+        # and retries any error after 1, 2, 4 ... 32 s.
+        subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location", "--retry", "6",
+                        "--retry-all-errors", "--output", str(download), src], check=True)
+        src = download.as_posix()
     con = duckdb.connect(str(path))  # closed before dbt runs: DuckDB allows one writer per file
     try:
-        if not fixture:
-            for setting, value in HTTP_RETRY.items():
-                con.execute(f"set {setting} = {value}")
         # Read the file's own footer first: a missing month fails here, before anything changes.
         expected = con.execute(f"select sum(num_rows) from parquet_file_metadata('{src}')").fetchone()[0]
         present = {name for (name,) in con.execute(f"select name from parquet_schema('{src}')").fetchall()}
@@ -135,6 +137,8 @@ def load_month(path: Path, month: date, fixture: bool) -> tuple[int, int]:
             from bronze.fhvhv_raw""").fetchone()
     finally:
         con.close()
+        if download:
+            download.unlink()
     if loaded != expected:
         raise RuntimeError(f"{month:%Y-%m}: loaded {loaded:,} rows but the file says {expected:,}")
     return loaded - strays, strays

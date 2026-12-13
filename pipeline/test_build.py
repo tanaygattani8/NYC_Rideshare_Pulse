@@ -60,29 +60,23 @@ def test_load_month_missing_raises(db):
                            "where table_name = 'fhvhv_raw'").fetchone()[0] == 0
 
 
-def test_load_month_survives_dropped_connections(db):
-    # A full run makes hundreds of requests to TLC; a short outage must not throw it away
-    # (the first run on GitHub died this way at 2024-08). This server drops the first 5.
+def test_load_month_downloads_the_whole_file_once(db):
+    # TLC's server cuts off a GitHub runner after ~31 months of DuckDB's partial (Range) reads,
+    # but serves every month as a plain whole-file download. So: no Range requests, a retry when
+    # a connection drops or a download stops halfway, and no file left behind.
     data = (build.FIXTURE_DIR / "fhvhv_2025-01.parquet").read_bytes()
-    dropped = []
+    requests = []
 
     class Flaky(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            if len(dropped) < 5:
-                dropped.append(self.path)
-                self.close_connection = True  # no answer at all, like a lost connection
-                return
-            start, end = 0, len(data) - 1
-            if self.headers.get("Range"):
-                first, last = self.headers["Range"].removeprefix("bytes=").split("-")
-                start, end = int(first), min(int(last or end), end)
-            self.send_response(206 if self.headers.get("Range") else 200)
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
-            self.send_header("Content-Length", str(end - start + 1))
+            requests.append((self.command, self.headers.get("Range")))
+            self.close_connection = True
+            if len(requests) == 1:
+                return  # no answer at all, like a lost connection
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            if self.command == "GET":
-                self.wfile.write(data[start:end + 1])
+            self.wfile.write(data[:len(data) // 2] if len(requests) == 2 else data)
 
         do_HEAD = do_GET
 
@@ -91,14 +85,14 @@ def test_load_month_survives_dropped_connections(db):
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Flaky)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    real_url, real_wait = build.URL, build.HTTP_RETRY["http_retry_wait_ms"]
+    real_url = build.URL
     try:
         build.URL = f"http://127.0.0.1:{server.server_port}/{{:%Y-%m}}.parquet"
-        build.HTTP_RETRY["http_retry_wait_ms"] = 10  # same retries, without the real waiting
         assert load_month(db, date(2025, 1, 1), fixture=False) == (2000, 1)
-        assert len(dropped) == 5
+        assert requests == [("GET", None)] * 3, requests
+        assert not list(db.parent.glob("*.parquet"))
     finally:
-        build.URL, build.HTTP_RETRY["http_retry_wait_ms"] = real_url, real_wait
+        build.URL = real_url
         server.shutdown()
 
 
