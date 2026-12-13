@@ -5,7 +5,7 @@ gcp-*.json
 .env
 .env.*
 profiles.yml
-# ...except dbt/profiles.yml: oauth only, no secrets, safe to commit
+# ...except dbt/profiles.yml: local DuckDB file paths only, no secrets, safe to commit
 !dbt/profiles.yml
 
 # dbt
