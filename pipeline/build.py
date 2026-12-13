@@ -38,6 +38,9 @@ DIMENSION_BUILD = ["build", "--select", *DIMENSIONS, "--indirect-selection", "bu
 GOLD = ["agg_hourly_demand", "agg_zone_daily", "agg_trip_distributions", "agg_borough_flows",
         "agg_daily_metrics", "agg_take_rate_monthly", "agg_demand_profile"]
 START = date(2022, 1, 1)
+# A full run makes hundreds of requests to TLC, and DuckDB's defaults give up on one within
+# seconds. Wait 1, 2, 4 ... 32 s instead: each request can ride out about a minute of trouble.
+HTTP_RETRY = {"http_retries": 6, "http_retry_wait_ms": 1000, "http_retry_backoff": 2}
 URL = "https://d37ci6vzurychx.cloudfront.net/trip-data/fhvhv_tripdata_{:%Y-%m}.parquet"
 PAGES_URL = "https://tanaygattani8.github.io/NYC_Rideshare_Pulse/"  # the live site (GitHub Pages)
 FIXTURE_MONTHS = [date(2024, 12, 1), date(2025, 1, 1)]
@@ -114,6 +117,9 @@ def load_month(path: Path, month: date, fixture: bool) -> tuple[int, int]:
     src = month_source(month, fixture)
     con = duckdb.connect(str(path))  # closed before dbt runs: DuckDB allows one writer per file
     try:
+        if not fixture:
+            for setting, value in HTTP_RETRY.items():
+                con.execute(f"set {setting} = {value}")
         # Read the file's own footer first: a missing month fails here, before anything changes.
         expected = con.execute(f"select sum(num_rows) from parquet_file_metadata('{src}')").fetchone()[0]
         present = {name for (name,) in con.execute(f"select name from parquet_schema('{src}')").fetchall()}

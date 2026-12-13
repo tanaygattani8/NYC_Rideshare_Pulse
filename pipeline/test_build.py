@@ -2,8 +2,10 @@
 
 Run from the repo root:  .venv/Scripts/python.exe pipeline/test_build.py
 """
+import http.server
 import subprocess
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 from datetime import date
@@ -11,6 +13,7 @@ from pathlib import Path
 
 import duckdb
 
+import build
 from build import (DBT, DIMENSION_BUILD, ROOT, TRIP_SCHEMA, add_months, latest_published, load_month,
                    load_weather, month_source, published_latest, should_build)
 
@@ -55,6 +58,48 @@ def test_load_month_missing_raises(db):
     with duckdb.connect(str(db)) as con:   # and nothing half-loaded is left behind
         assert con.execute("select count(*) from information_schema.tables "
                            "where table_name = 'fhvhv_raw'").fetchone()[0] == 0
+
+
+def test_load_month_survives_dropped_connections(db):
+    # A full run makes hundreds of requests to TLC; a short outage must not throw it away
+    # (the first run on GitHub died this way at 2024-08). This server drops the first 5.
+    data = (build.FIXTURE_DIR / "fhvhv_2025-01.parquet").read_bytes()
+    dropped = []
+
+    class Flaky(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if len(dropped) < 5:
+                dropped.append(self.path)
+                self.close_connection = True  # no answer at all, like a lost connection
+                return
+            start, end = 0, len(data) - 1
+            if self.headers.get("Range"):
+                first, last = self.headers["Range"].removeprefix("bytes=").split("-")
+                start, end = int(first), min(int(last or end), end)
+            self.send_response(206 if self.headers.get("Range") else 200)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+            self.send_header("Content-Length", str(end - start + 1))
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(data[start:end + 1])
+
+        do_HEAD = do_GET
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Flaky)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    real_url, real_wait = build.URL, build.HTTP_RETRY["http_retry_wait_ms"]
+    try:
+        build.URL = f"http://127.0.0.1:{server.server_port}/{{:%Y-%m}}.parquet"
+        build.HTTP_RETRY["http_retry_wait_ms"] = 10  # same retries, without the real waiting
+        assert load_month(db, date(2025, 1, 1), fixture=False) == (2000, 1)
+        assert len(dropped) == 5
+    finally:
+        build.URL, build.HTTP_RETRY["http_retry_wait_ms"] = real_url, real_wait
+        server.shutdown()
 
 
 def test_load_weather_fixture(db):
