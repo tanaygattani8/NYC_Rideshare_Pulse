@@ -1,9 +1,7 @@
 # NYC Rideshare Pulse — Project Summary
 
-> Working repo name: **`nyc-rideshare-pulse`**. Authoritative design lives in
-> [`docs/superpowers/specs/2026-07-09-nyc-rideshare-pulse-design.md`](docs/superpowers/specs/2026-07-09-nyc-rideshare-pulse-design.md).
-> This file and `ARCHITECTURE_AND_PHASES.md` are the human-readable summary/plan;
-> the spec is the source of truth if they ever disagree.
+> The design behind [NYC Rideshare Pulse](README.md): what it is, why it's built this way, and
+> the options that were considered and rejected. The [README](README.md) covers how it works and how to run it.
 
 ## What this project is
 A free, open-source, portfolio-grade analytics-engineering project that takes **real** New York City ride-hailing data (NYC TLC High-Volume For-Hire Vehicle trip records — actual Uber/Lyft trips) and turns it into:
@@ -65,7 +63,7 @@ Styled after the *gist* of a clean enterprise BI look (reference: `parlhad/Uber_
 
 ## Known risks / where this could go wrong
 - **TLC schema drift across months** — load-time schema checks + dbt tests gate the cron so a bad month fails loudly, not silently.
-- **Run time grows with history** — every run recomputes every month (stateless by design, so TLC corrections are picked up automatically); about 1–2 minutes per month of history, well inside GitHub's job limits, and builds happen only when TLC publishes a new month.
+- **Run time grows with history** — every run recomputes every month (stateless by design, so TLC corrections are picked up automatically); about half a minute per month of history on GitHub's runners, well inside GitHub's job limits, and builds happen only when TLC publishes a new month.
 - **TLC publishing lag/gaps** — cron is a no-op until a new month appears; the badge stays green.
 - **TabFM immaturity/licensing** — the comparison is additive; if blocked, ship the explainable baseline ladder alone and say so.
 - **Publishing** — solved: a Quarto static site on GitHub Pages is a genuinely free, open, live URL. (Evidence.dev, the first choice, went paid mid-project, which is why the dashboard is plain static files with no vendor in the loop.)
