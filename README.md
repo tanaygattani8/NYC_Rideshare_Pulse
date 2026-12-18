@@ -38,18 +38,18 @@ distributions, airport and borough flows, and the take rate month by month.
 ## How it works
 
 ```
- NYC TLC monthly files ──┐
- Open-Meteo hourly ──────┤
-                         ▼
- ┌─ DuckDB + dbt, rebuilt from scratch on every run ──────────────────────┐
- │  bronze        one month of raw trips, fixed column types              │
- │    ▼                                                                   │
- │  silver        cleaned trips view + date, zone, weather dimensions     │
- │    ▼                                                                   │
- │  gold          7 marts, history since 2022 (tested every month)        │
- └────────────────────────────────────────────────────────────────────────┘
-                         ▼
-          parquet files ──► Quarto dashboard on GitHub Pages
+ NYC TLC trip files ──┐
+ Open-Meteo weather ──┤
+                      ▼
+ ┌─ DuckDB + dbt, rebuilt from scratch each run ─────┐
+ │  bronze   one month of raw trips                  │
+ │    ▼                                              │
+ │  silver   cleaned trips + date/zone/weather dims  │
+ │    ▼                                              │
+ │  gold     7 marts since 2022, tested every month  │
+ └───────────────────────────────────────────────────┘
+                      ▼
+   parquet files ──► Quarto dashboard on GitHub Pages
 ```
 
 - **One month at a time.** [`pipeline/build.py`](pipeline/build.py) downloads a month's file
