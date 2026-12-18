@@ -37,15 +37,19 @@ distributions, airport and borough flows, and the take rate month by month.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    tlc["NYC TLC<br/>monthly parquet files"] --> bronze
-    meteo["Open-Meteo<br/>hourly weather"] --> bronze
-    subgraph duckdb["DuckDB + dbt, rebuilt from scratch each run"]
-        bronze["bronze<br/>one month of raw trips"] --> silver["silver<br/>cleaned trips view,<br/>date / zone / weather dimensions"]
-        silver --> gold["gold<br/>7 marts, history since 2022"]
-    end
-    gold --> parquet["parquet files"] --> site["Quarto dashboard<br/>on GitHub Pages"]
+```
+ NYC TLC monthly files ──┐
+ Open-Meteo hourly ──────┤
+                         ▼
+ ┌─ DuckDB + dbt, rebuilt from scratch on every run ──────────────────────┐
+ │  bronze        one month of raw trips, fixed column types              │
+ │    ▼                                                                   │
+ │  silver        cleaned trips view + date, zone, weather dimensions     │
+ │    ▼                                                                   │
+ │  gold          7 marts, history since 2022 (tested every month)        │
+ └────────────────────────────────────────────────────────────────────────┘
+                         ▼
+          parquet files ──► Quarto dashboard on GitHub Pages
 ```
 
 - **One month at a time.** [`pipeline/build.py`](pipeline/build.py) downloads a month's file
